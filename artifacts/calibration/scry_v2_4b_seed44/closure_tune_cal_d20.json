@@ -1,0 +1,40 @@
+{
+  "tau_f1_ext_clamped_2_4": 0.12,
+  "tau_f1_ext_clamped_1_4": 0.022617,
+  "tau_sel_1e5": 2.2e-05,
+  "tau_prior": 0.84,
+  "pi_tune": [
+    0.0,
+    0.51821192,
+    0.31456954,
+    0.16721854
+  ],
+  "pi_tune_counts": [
+    0,
+    626,
+    380,
+    202
+  ],
+  "set_card_bias": [
+    -6.0,
+    0.0,
+    0.256878,
+    3.975741
+  ],
+  "map_card_bias": [
+    -6.0,
+    0.552192,
+    1.22838,
+    5.478042
+  ],
+  "map_card_bias_delta": [
+    0.0,
+    0.552192,
+    0.971502,
+    1.502301
+  ],
+  "tune_map_exact_set_pct": 77.401,
+  "tune_map_debiased_exact_set_pct": 77.815,
+  "calibration_split": "musique_dev_tune",
+  "n_tune_items": 1208
+}

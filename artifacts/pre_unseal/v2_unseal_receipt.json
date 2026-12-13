@@ -1,0 +1,59 @@
+{
+  "stage": "v2_sealed_2wiki_varcard",
+  "verified_at_utc": "2026-12-12T17:04:21Z",
+  "git_clean_checked": true,
+  "git_head_sha": "176ec5755b639d96644f9794d962c3c7d9f40916",
+  "manifest_path": "/home/repne/scry/results/v2_closure/PRE_UNSEAL_MANIFEST.json",
+  "manifest_sha256": "1f01112a1811137c9c50b10104748d8ec2d3c360852cea03e7432c31cd98ba0e",
+  "sealed_runner_code_sha256": {
+    "scry/data/v2_unseal.py": "8b5972d567723c7dec13bfff82b98a9ec336e80dba603144104a0a4ab67bbedd",
+    "scripts/v2_unseal_eval.py": "115ee5ba9088222e33e12fee5d8483ad291d946ab8a3797c14ea8670120786bb"
+  },
+  "n_multi_seed_checkpoints_verified": 15,
+  "n_control_checkpoints_verified": 2,
+  "locked_co_primary_1": {
+    "metric": "Exact-Set EM",
+    "mode": "head1b_f1",
+    "calibration_split": "musique_dev_tune (N=1,208) pre-registered (zero 2Wiki selection)",
+    "secondary_columns": [
+      "head1b_f2",
+      "head1a_tau_f1",
+      "k=gold"
+    ],
+    "fixed_budget_diagnostic": "k=gold reported alongside as fixed-budget oracle-count diagnostic for all arms"
+  },
+  "locked_co_primary_2": {
+    "retriever": "bge_m3",
+    "round": 2,
+    "exact_set_em_primary_policy": "head1a_tau_f1",
+    "exact_set_em_secondary_policy": "always_head1b_f1",
+    "chain_recall_primary_policy": "always_head1b_f2",
+    "chain_recall_secondary_policy": "top4",
+    "t2_active_pool_ceiling_pct": 85.167,
+    "t3_active_pool_ceiling_pct": 79.4,
+    "t2_exceeds_t3_active_ceiling": true,
+    "secondary_rounds": [
+      3
+    ],
+    "secondary_retrievers": [
+      "bm25"
+    ],
+    "secondary_diagnostics": [
+      "qwen35_4b_answer_em",
+      "qwen35_4b_joint_exact_set_answer_em",
+      "no_context_and_oracle_gold_bounds"
+    ],
+    "binary_choice_answer_em_note": "Binary-choice Answer EM dropped from sealed VarCard primary due to 'Which X or Y?' parametric/coin-flip floor; Qwen3.5-4B Answer/Joint EM + no_context/oracle_gold bounds retained strictly as secondary diagnostics."
+  },
+  "sealed_v2_2wiki_varcard_count": 3000,
+  "sealed_v2_2wiki_varcard_sha256": "ebc2ae33b48c27a92b01d8fcc3080fe126efb640a6e3fd7b4f01a02423bf1553",
+  "reserve_half2_count": 2643,
+  "reserve_half2_sha256": "764c8d83d2ed2544216c1b0bb67baeb85b191248f8703cf7f6e9902608236a44",
+  "reserve_half2_hits": 0,
+  "reserve_half2_sealed_and_untouched": true,
+  "swe_verified_minus_lite_count": 407,
+  "swe_verified_minus_lite_sha256": "29fa3bfae55632472fed38e3cb8916c66deb049eef5e88dca9253167a3ddd18e",
+  "swe_verified_minus_lite_hits": 0,
+  "swe_verified_minus_lite_sealed_and_untouched": true,
+  "receipt_file_path": "/home/repne/scry/results/v2_unseal/v2_unseal_receipt.json"
+}

@@ -1,0 +1,6 @@
+{
+  "tau_f1_ext_clamped_2_4": 0.56,
+  "tau_f1_ext_clamped_1_4": 0.56,
+  "calibration_split": "musique_dev_tune_d50",
+  "n_tune_items": 1208
+}

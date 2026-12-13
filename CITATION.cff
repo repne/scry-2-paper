@@ -1,0 +1,37 @@
+cff-version: 1.2.0
+message: "If you use this software or reference the findings, please cite the accompanying paper."
+title: "Scry 2: Zero-Decode Subset Routing for Multi-Hop Retrieval"
+type: software
+authors:
+  - family-names: Fiumano
+    given-names: Antonio
+    email: antof@outlook.com
+repository-code: "https://github.com/repne/scry-2-paper"
+url: "https://github.com/repne/scry-2-paper"
+license: Apache-2.0
+version: 0.2.0
+date-released: "2026-12-12"
+keywords:
+  - llm
+  - prefill-attention
+  - multi-hop-retrieval
+  - subset-selection
+  - context-routing
+  - gated-deltanet
+  - hybrid-attention
+  - rag
+abstract: >-
+  Manuscript, reproduction code, cryptographic holdout lock modules,
+  verified per-item experimental artifacts, and zero-GPU verification suite
+  for "Scry 2: Zero-Decode Subset Routing for Multi-Hop Retrieval."
+preferred-citation:
+  type: article
+  title: "Scry 2: Zero-Decode Subset Routing for Multi-Hop Retrieval"
+  authors:
+    - family-names: Fiumano
+      given-names: Antonio
+      email: antof@outlook.com
+  year: 2026
+  month: 12
+  url: "https://github.com/repne/scry-2-paper"
+  notes: "Preprint and reproduction package"

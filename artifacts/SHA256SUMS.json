@@ -1,0 +1,267 @@
+{
+  "schema": "scry_v2_sha256_manifest_v1",
+  "file_count": 65,
+  "total_bytes": 26033884,
+  "files": {
+    "calibration/bge_v2_m3/closure_tune_cal_d20.json": {
+      "sha256": "9f1ed34ab0590b9b1addb69d0ffb540a2c1238d3d0a2c830cd219965849f916a",
+      "bytes": 141
+    },
+    "calibration/bge_v2_m3/closure_tune_cal_d50.json": {
+      "sha256": "db3647bd9c6e94ad37f6042c32e621f187b38cdd91f934b3b4dd4fc26ef05734",
+      "bytes": 141
+    },
+    "calibration/blockrank_7b/closure_tune_cal_d20.json": {
+      "sha256": "0595daf54b5719f64ed21d1519a87a0839fd1309c5809b92eb70775e404d978b",
+      "bytes": 137
+    },
+    "calibration/blockrank_7b/closure_tune_cal_d50.json": {
+      "sha256": "f983da6904fc74d9fd3057b04e50c1c86cb00145f01dd11cfa0fdd4ef6d34557",
+      "bytes": 141
+    },
+    "calibration/ensemble_08b_seed42/closure_tune_cal_d20.json": {
+      "sha256": "3ea892939699b6c8487bd83bf4d5c8f314be8c66507fdd560eef545a8dced305",
+      "bytes": 636
+    },
+    "calibration/ensemble_08b_seed42/closure_tune_cal_d50.json": {
+      "sha256": "6f39f40711308729553ef76d661f32144724f00db8e9cf505ea5532b44208919",
+      "bytes": 622
+    },
+    "calibration/ensemble_08b_seed42/tune_calibration.json": {
+      "sha256": "07d624250c19c9c62a9ea8601f8d9f1260c956f4be48e6d436e7d061be558d0b",
+      "bytes": 341
+    },
+    "calibration/jina_v3/closure_tune_cal_d20.json": {
+      "sha256": "e2a5334af5c05363f0090aee126d12c5681ee3a71716652f03098728141af4fa",
+      "bytes": 137
+    },
+    "calibration/jina_v3/closure_tune_cal_d50.json": {
+      "sha256": "817aced5539c490d9c21a83497260b4fb890ca0055b50af2d5f9757cf82e03c4",
+      "bytes": 141
+    },
+    "calibration/jina_v3_5/closure_tune_cal_d20.json": {
+      "sha256": "0d7e274d78f45349b8eeaa5cd27b734f98bb39c5bdd39541676071ddcc9a9b80",
+      "bytes": 137
+    },
+    "calibration/jina_v3_5/closure_tune_cal_d50.json": {
+      "sha256": "5250d566c85879cf08145a0c6531bf6dafbc1365f574c2d69131bbb6c79bd9b7",
+      "bytes": 141
+    },
+    "calibration/qrranker_4b/closure_tune_cal_d20.json": {
+      "sha256": "96882050de2fc401ace7de8f8bd236a8d2f670c983c0c12537ee8efba5a83537",
+      "bytes": 136
+    },
+    "calibration/qrranker_4b/closure_tune_cal_d50.json": {
+      "sha256": "84dd819b9197486664f829454a62afcb2ca0df9062783f5791c4f77813d597a7",
+      "bytes": 141
+    },
+    "calibration/qwen3_reranker_4b/closure_tune_cal_d20.json": {
+      "sha256": "114e98d5aabf9a3e789cdcfc94e514154ee42dcaec11a30b1aad9c0405226e45",
+      "bytes": 136
+    },
+    "calibration/qwen3_reranker_4b/closure_tune_cal_d50.json": {
+      "sha256": "e26f244721f8bbfb5d480d9cc6f7bae3da14f3e9bfdef642d9fd8322d254ecfe",
+      "bytes": 140
+    },
+    "calibration/reasonrank_7b/closure_tune_cal_d20.json": {
+      "sha256": "ef3d6ae98b45c598bf85095a755a39ee9d206f29d9be6c608efbad0094b4feb6",
+      "bytes": 135
+    },
+    "calibration/scry_v1_4b_seed42/closure_tune_cal_d20.json": {
+      "sha256": "9c6855f1a7885e7ebbf62b1e8e55efcb71ebe96105c87af44e37098951c67ae2",
+      "bytes": 167
+    },
+    "calibration/scry_v1_4b_seed42/closure_tune_cal_d50.json": {
+      "sha256": "b92fdee55895da7fdb91a6d0d2ba906b93bb5f8f2f6f4b775154d199d263d919",
+      "bytes": 165
+    },
+    "calibration/scry_v1_4b_seed43/closure_tune_cal_d20.json": {
+      "sha256": "f9fdf38c715bb9298deeebef2194d358ab479cc5739c10950ba055b3ad9b63cc",
+      "bytes": 169
+    },
+    "calibration/scry_v1_4b_seed43/closure_tune_cal_d50.json": {
+      "sha256": "bd21162c97e672bf651ee768fd31407d48f25aedc12cb01a7e5c34215737a322",
+      "bytes": 172
+    },
+    "calibration/scry_v1_4b_seed44/closure_tune_cal_d20.json": {
+      "sha256": "df0abac681c9d6bed3eb80effec605cf51bdc09ae827165b19eee751fda8d4e5",
+      "bytes": 165
+    },
+    "calibration/scry_v1_4b_seed44/closure_tune_cal_d50.json": {
+      "sha256": "dcbfa0af0496fb6a004958e78e3c318d774e72ea55681f60e212828849747a82",
+      "bytes": 167
+    },
+    "calibration/scry_v1_pub_08b_seed42/closure_tune_cal_d20.json": {
+      "sha256": "699e68a4bbf295ae5210ce2285ec923b26e9860ed6edb3d5e1411299705045a3",
+      "bytes": 172
+    },
+    "calibration/scry_v1_pub_08b_seed42/closure_tune_cal_d50.json": {
+      "sha256": "1f4ff5a016c36ea7427b0613bc5eef23f0a36e1162c6880504e4f3b79f173a69",
+      "bytes": 171
+    },
+    "calibration/scry_v1_pub_08b_seed43/closure_tune_cal_d20.json": {
+      "sha256": "2c70fdef1fd68676bc682e72f11bb3d86b53a3ccf37f6780d26eea5bc3e0064f",
+      "bytes": 163
+    },
+    "calibration/scry_v1_pub_08b_seed43/closure_tune_cal_d50.json": {
+      "sha256": "afea2b22906fd3576ec1dcad5fd005b4e1e839dd491b9e6aaa0802d86f2c8618",
+      "bytes": 167
+    },
+    "calibration/scry_v1_pub_08b_seed44/closure_tune_cal_d20.json": {
+      "sha256": "ec381922ac178bffa117dfb8332fd0bf578af9d8bf43b9f3c5722b6f2b063a26",
+      "bytes": 168
+    },
+    "calibration/scry_v1_pub_08b_seed44/closure_tune_cal_d50.json": {
+      "sha256": "f14ec6f4977fb52dd96e90542fcbaa874b15163892a04c949a25b3c274a21461",
+      "bytes": 168
+    },
+    "calibration/scry_v1_rebal_08b_seed42/closure_tune_cal_d20.json": {
+      "sha256": "9d00233f31843d1400fc1eef9ec4167b5f98dc94ec9e2a9b48d135a5a0cdcea6",
+      "bytes": 161
+    },
+    "calibration/scry_v1_rebal_08b_seed42/closure_tune_cal_d50.json": {
+      "sha256": "8b7aa35f03503c9d6eccac1f649a5cefa33ea9baaa760c12d3d25b78e36f8e93",
+      "bytes": 167
+    },
+    "calibration/scry_v1_rebal_08b_seed43/closure_tune_cal_d20.json": {
+      "sha256": "5b12ddeafd7a8b5a6b6aabadd65f296a8da656bc82d5a1078ce88285d9f1c4af",
+      "bytes": 165
+    },
+    "calibration/scry_v1_rebal_08b_seed43/closure_tune_cal_d50.json": {
+      "sha256": "0aaebaf1e88ec1b1272aba04e9b2682bd0285972e5c1e99ec525c7d34d51cda3",
+      "bytes": 168
+    },
+    "calibration/scry_v1_rebal_08b_seed44/closure_tune_cal_d20.json": {
+      "sha256": "8b0b129780e35058f825dfb655f3f286874a20d9dbb101ef700c9a7a4dc98b6d",
+      "bytes": 160
+    },
+    "calibration/scry_v1_rebal_08b_seed44/closure_tune_cal_d50.json": {
+      "sha256": "74611f3f6c81229c753224dd64fc4d048706d3ee79074b9200b58542d3aca9d8",
+      "bytes": 167
+    },
+    "calibration/scry_v2_08b_seed42/closure_tune_cal_d20.json": {
+      "sha256": "c7a54e4272a7620698df2f7cc4d1259c324a93d9ade0eda3bb06dd4833f7a13f",
+      "bytes": 617
+    },
+    "calibration/scry_v2_08b_seed42/closure_tune_cal_d50.json": {
+      "sha256": "b78cbc32ca4230b88f6701aed742318a217fb75664a07d077f4e6b23b114dcd9",
+      "bytes": 613
+    },
+    "calibration/scry_v2_08b_seed42/tune_calibration.json": {
+      "sha256": "07d624250c19c9c62a9ea8601f8d9f1260c956f4be48e6d436e7d061be558d0b",
+      "bytes": 341
+    },
+    "calibration/scry_v2_08b_seed43/closure_tune_cal_d20.json": {
+      "sha256": "6a4efc120122a443c01a5c1018ed2fec0da6db0324bf0c1c985d1f28af52876f",
+      "bytes": 634
+    },
+    "calibration/scry_v2_08b_seed43/closure_tune_cal_d50.json": {
+      "sha256": "e32ee20bfb2e967706bffaa2f4b03bef519f6530f40fd11311e28eea68602d3a",
+      "bytes": 611
+    },
+    "calibration/scry_v2_08b_seed43/tune_calibration.json": {
+      "sha256": "7fb4d4d87d05d1634e9b879bfb7ca02c6c2bf4a0444be1b17188f27e23b1403f",
+      "bytes": 336
+    },
+    "calibration/scry_v2_08b_seed44/closure_tune_cal_d20.json": {
+      "sha256": "4b17cc9f1de5924ae8cc38b08c109472a6fdddd385433da7a1491402964c6d5f",
+      "bytes": 632
+    },
+    "calibration/scry_v2_08b_seed44/closure_tune_cal_d50.json": {
+      "sha256": "1799572441f4e1ef74c5a3a9fda660362b6a79f2ea1a3a466c9df9c1c4a5e434",
+      "bytes": 607
+    },
+    "calibration/scry_v2_08b_seed44/tune_calibration.json": {
+      "sha256": "d2759154d069ee991ed0e559a8e0fba873c7f40d17b65f6340a2d093eaa2da38",
+      "bytes": 336
+    },
+    "calibration/scry_v2_4b_seed42/closure_tune_cal_d20.json": {
+      "sha256": "9b5e3bc1110e8e0a8cadc07866171e222d9d7fdff59f905fd213784071feca34",
+      "bytes": 607
+    },
+    "calibration/scry_v2_4b_seed42/closure_tune_cal_d50.json": {
+      "sha256": "c63600b17ee68c119c93e9876fb16be1e722a4097cf716d4dbaac9c42521f985",
+      "bytes": 637
+    },
+    "calibration/scry_v2_4b_seed42/tune_calibration.json": {
+      "sha256": "4085417664884de4901b3b61dc7884c0a06a28755578a1335a36c4dfea454d09",
+      "bytes": 335
+    },
+    "calibration/scry_v2_4b_seed43/closure_tune_cal_d20.json": {
+      "sha256": "420447a7fbdcd05c811b2305b047a254e64d2a03c9ceca2c879fd1dd9b731520",
+      "bytes": 631
+    },
+    "calibration/scry_v2_4b_seed43/closure_tune_cal_d50.json": {
+      "sha256": "19ccc4091566392e0c4b252e447a88b9da16405e1ed2862cee7e2508423a1e0e",
+      "bytes": 634
+    },
+    "calibration/scry_v2_4b_seed43/tune_calibration.json": {
+      "sha256": "46434fb3ba0dca1d765954b14e5152e40a0801a83106c13be39c7eb3012f287f",
+      "bytes": 334
+    },
+    "calibration/scry_v2_4b_seed44/closure_tune_cal_d20.json": {
+      "sha256": "d7fd015d51a385955c718bac6593ec0c6f2eb45a7c23eb5afa468c7ed55a3f54",
+      "bytes": 635
+    },
+    "calibration/scry_v2_4b_seed44/closure_tune_cal_d50.json": {
+      "sha256": "83bd929932c83e5238a30c59c11ab07e2230b6711f3c9d42eaa682088d146998",
+      "bytes": 640
+    },
+    "calibration/scry_v2_4b_seed44/tune_calibration.json": {
+      "sha256": "f2686633048ad9c3215ff3c281e0cc756612106717e54a2627babc34e2e5b72a",
+      "bytes": 342
+    },
+    "pre_unseal/PRE_UNSEAL_MANIFEST.json": {
+      "sha256": "1f01112a1811137c9c50b10104748d8ec2d3c360852cea03e7432c31cd98ba0e",
+      "bytes": 27258
+    },
+    "pre_unseal/v2_unseal_receipt.json": {
+      "sha256": "cb96eb2b78f2be4eccc92ea8a8afb28e55b0924889492abf39e60694dd1a85d0",
+      "bytes": 2618
+    },
+    "splits/swe_sealed_manifest.json": {
+      "sha256": "540dd2da0b2a6b9c429d43c56bc31a8cf39f7b3f08eb4103d3e05b6f065cf36f",
+      "bytes": 21031
+    },
+    "splits/v2_split_manifest.json": {
+      "sha256": "14667914dd86d8b93338989d018ce1f13af10ba32947c9c5320526e152a5b937",
+      "bytes": 235361
+    },
+    "splits/wave3_2wiki_split_ids.json": {
+      "sha256": "f20c58d8c027624df18e41cb6daa763537c542b469a679e4ba34dd1c11265831",
+      "bytes": 272424
+    },
+    "v2_results/ablation_08b.json.gz": {
+      "sha256": "0d9d1746d0de6cd9fccdefd95296b10d29bcfbb115fe3fd3eba813fa14fb4216",
+      "bytes": 226164
+    },
+    "v2_results/closed_pool_d20.json.gz": {
+      "sha256": "2fb0780f7524d7b9c081be4a48513911b5b88856f4920c51ddf4a9c0415ce185",
+      "bytes": 7896682
+    },
+    "v2_results/closed_pool_d50.json.gz": {
+      "sha256": "0c6db04e01edf554fb358aa71fe43ceccc3a1daf8a62ecdf50c51571db2e9c25",
+      "bytes": 805691
+    },
+    "v2_results/gold_answers.json.gz": {
+      "sha256": "d1151833ab785107c2ec425bce03b9f183003cc629efc74d137ddffd87bc2aad",
+      "bytes": 78555
+    },
+    "v2_results/open_corpus.json.gz": {
+      "sha256": "09edd8fafd3fd947cc309df16c1a3e2fcfca45ff118d6c9e0dba3e13a357b8b3",
+      "bytes": 3586866
+    },
+    "v2_results/reader_transfer.json.gz": {
+      "sha256": "7ac3cdff3d7a75697408ece31d2a0849f344eb08507a5fc1e832892e3d41cd22",
+      "bytes": 2264135
+    },
+    "v2_results/sealed_varcard.json.gz": {
+      "sha256": "2953e198dd8cf3af465c9723e0ba0e48597b9bb6da83286425514cc43a307eaa",
+      "bytes": 10451002
+    },
+    "v2_results/systems_probes.json.gz": {
+      "sha256": "ace8c6fb4d382d8e66cf02a094b596abb1dde6a5c9b8bd70c56fb90a271e4a2e",
+      "bytes": 150170
+    }
+  }
+}

@@ -1,0 +1,51 @@
+\begin{table}[t]
+\centering
+\caption{\textbf{Multi-anchor open-corpus search and $d{=}50$ frozen reader transfer.} \textbf{Panel A:} Open-corpus retrieval ($K{=}20$ active pool cap) on \texttt{2Wiki-VarCard} ($397.1\text{K}$ passages, $T{=}2$), reporting marginal $\tau_{f1}$ / \texttt{LinkSet bayes\_f1} Exact-Set EM and \texttt{LinkSet bayes\_f2} / matched \texttt{Top-4} Chain Recall separately, alongside single-chain \texttt{2Wiki} ($398.4\text{K}$, $T{=}2$ top-4 recall with ceiling in parentheses) and \texttt{MuSiQue} ($102.0\text{K}$, $T{=}3$: $3\text{--}4$-hop top-4 recall over $N{=}583$ / all-hop $\tau_{f1}$ Exact-Set over $N{=}1{,}209$; on $3\text{--}4$-hop alone, $\tau_{f1}$ Exact-Set is $6.8\%$ for \texttt{Scry2-4B} vs.\ $7.1\%$ for \texttt{Scry-4B}). \texttt{jina-v3.5} (\texttt{Scry2-4B} S42 pools) reranks Seed-42 \texttt{Scry2-4B} pools ($86.6\%$ ceiling vs.\ $85.2\%$ $3$-seed mean); -- indicates policies or suites not applicable/evaluated. Bold indicates column best. \textbf{Panel B:} Downstream Exact Match (All / $3\text{--}4$-hop) on \texttt{MuSiQue-eval} $d{=}50$ ($N{=}1{,}209$) ahead of frozen \texttt{Qwen4-35B-A3B} MoE and \texttt{Llama-3.1-8B-Instruct} (bold marks best non-oracle router; -- marks policies evaluated on \texttt{Qwen4-35B-A3B} only).}
+\label{tab:open_transfer}
+\scriptsize
+\setlength{\tabcolsep}{3.8pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccccc}
+\toprule
+\multicolumn{8}{l}{\textbf{Panel A: Multi-Round Open-Corpus Retrieval (Dense BGE-M3 and Lexical BM25)}} \\
+\midrule
+Controller & VarCard BGE & VarCard BGE $T{=}2$ Ex & VarCard BGE $T{=}2$ Rec & VarCard BM25 & 2Wiki BGE & 2Wiki BM25 & MuSiQue BGE $T{=}3$ \\
+ & $T{=}2$ Ceil (\%) & $\tau_{f1}$ / \texttt{bayes\_f1} (\%) & \texttt{bayes\_f2} / Top-4 (\%) & $T{=}2$ $\tau_{f1}$ Ex (Ceil) & $T{=}2$ Top-4 (Ceil) & $T{=}2$ Top-4 (Ceil) & 3--4h Top-4 / All $\tau_{f1}$ Ex \\
+\midrule
+\texttt{Scry2-4B} (3-seed) & 85.2 & 65.7 / 56.0 & 70.8 / 75.5 & 51.5 (65.4) & 81.7 (87.6) & 62.6 (66.1) & \textbf{16.2} / \textbf{22.2} \\
+\texttt{Scry-4B} (3-seed) & \textbf{89.5} & 59.8 / -- & -- / \textbf{77.1} & 48.7 (65.7) & \textbf{82.6} (89.4) & \textbf{64.8} (66.9) & 16.1 / 21.9 \\
+\texttt{Scry2-0.8B} (3-seed) & 82.8 & \textbf{67.0} / \textbf{61.5} & \textbf{74.4} / 76.0 & \textbf{52.9} (62.8) & 75.6 (82.0) & 58.7 (62.1) & 12.3 / 16.7 \\
+\texttt{Scry-0.8B} (rebal, 3-seed) & 85.9 & 60.9 / -- & -- / 70.1 & 47.3 (64.2) & 72.2 (82.7) & 59.9 (62.7) & 11.4 / 15.4 \\
+\texttt{Scry-0.8B} (orig.\ sched, 3-seed) & 79.9 & 57.7 / -- & -- / 67.8 & 47.6 (62.2) & 70.5 (81.2) & 59.1 (61.3) & 11.6 / 14.4 \\
+\texttt{QRRanker-4B} & 51.0 & 31.3 / -- & -- / 50.5 & 32.2 (49.9) & 49.0 (53.7) & 46.5 (50.0) & 7.9 / 11.2 \\
+\texttt{jina-reranker-v3.5} & 51.4 & 43.8 / -- & -- / 49.5 & 41.5 (50.0) & 42.2 (53.1) & 40.6 (50.1) & 3.9 / 12.2 \\
+\texttt{jina-v3.5} (\texttt{Scry2-4B} S42 pools) & 86.6 & 45.4 / -- & -- / 62.5 & 41.7 (65.3) & -- & -- & -- \\
+\bottomrule
+\end{tabular}%
+}
+\vspace{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccc}
+\toprule
+\multicolumn{5}{l}{\textbf{Panel B: Frozen Reader Routing on \texttt{MuSiQue-eval} $d{=}50$ ($N{=}1{,}209$, Unmodified Reader Weights)}} \\
+\midrule
+Routing Policy & Mean $\bar{k}$ & Prompt Tokens (Comp.) & \texttt{Qwen4-35B-A3B} EM (All / 3--4h) & \texttt{Llama-3.1-8B} EM (All / 3--4h) \\
+\midrule
+No context ($k{=}0$) & 0.00 & 147 (44.1$\times$) & 6.5 / 3.8 & 4.1 / 2.4 \\
+\texttt{bm25\_top10} (in-pool) & 10.00 & 1469 (4.4$\times$) & 17.1 / 11.8 & 11.7 / 7.7 \\
+\texttt{stuff\_top50} (no routing) & 50.00 & 6495 (1.0$\times$) & 40.1 / 35.0 & 21.6 / 18.4 \\
+\texttt{BlockRank-7B} (top-4) & 4.00 & 727 (8.9$\times$) & 27.6 / 20.6 & -- \\
+\texttt{jina-reranker-v3.5} (top-4) & 4.00 & 733 (8.9$\times$) & 33.4 / 26.2 & 25.2 / 21.3 \\
+\texttt{QRRanker-4B} (top-4) & 4.00 & 720 (9.0$\times$) & 44.4 / 36.5 & 32.8 / 29.5 \\
+\texttt{Scry-0.8B} (orig.\ sched, 3-seed) & 3.75 & 684 (9.5$\times$) & 45.4 / 36.7 & 34.9 / 29.1 \\
+\texttt{Scry2-0.8B} (\texttt{LinkSet bayes\_f2}, 3-seed) & 3.19 & 595 (10.9$\times$) & 49.2 / 40.8 & 38.0 / 33.0 \\
+\texttt{Scry-4B} (3-seed) & 3.75 & 676 (9.6$\times$) & 49.7 / 43.9 & 39.3 / 36.5 \\
+\texttt{Scry2-4B} (top-4, 3-seed) & 4.00 & 714 (9.1$\times$) & 50.6 / 45.3 & 39.9 / 38.5 \\
+\texttt{Scry2-4B} (marginal $\tau_{f1}$, 3-seed) & 2.67 & 515 (12.6$\times$) & 51.9 / 44.0 & -- \\
+\texttt{Scry2-4B} (\texttt{LinkSet bayes\_f1}, 3-seed) & 2.67 & 515 (12.6$\times$) & 53.1 / 45.9 & 42.4 / 37.5 \\
+\textbf{\texttt{Scry2-4B} (\texttt{LinkSet bayes\_f2}, 3-seed)} & \textbf{3.02} & \textbf{574 (11.3$\times$)} & \textbf{53.5 / 46.9} & \textbf{43.5 / 39.3} \\
+Oracle gold passages & 2.65 & 515 (12.6$\times$) & 59.1 / 51.8 & 47.8 / 43.6 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}

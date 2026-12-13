@@ -1,0 +1,20 @@
+{
+  "tau_sel": 0.0020000000949949026,
+  "tau_stop": 0.45408162474632263,
+  "t_set": 2.566541,
+  "set_temperature": 2.566541,
+  "set_card_bias": [
+    -6.0,
+    0.0,
+    0.759963,
+    6.0
+  ],
+  "t_count": 2.13355,
+  "count_card_bias": [
+    -5.788955,
+    0.0,
+    0.83072,
+    4.459312
+  ],
+  "calibration_split": "musique_dev_tune"
+}

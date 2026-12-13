@@ -1,0 +1,30 @@
+\begin{table}[t]
+\centering
+\caption{\textbf{Closed-pool $2\times 2$ factorial matrix and external reranker baselines.} Out-of-fold \texttt{MuSiQue-eval} ($N{=}1{,}209$; $583$ $3\text{--}4$-hop) at $d{=}20$ and $d{=}50$, out-of-domain \texttt{2Wiki} ($N{=}1{,}000$), and out-of-domain \texttt{2Wiki-VarCard} ($N{=}1{,}000$: $500$ $|Y^+|{=}2$ + $500$ $|Y^+|{=}4$). All calibration parameters are fit on \texttt{MuSiQue-tune} ($N{=}1{,}208$) only; external rerankers run from released checkpoints (\texttt{QRRanker-4B} includes \texttt{MuSiQue}; others off-the-shelf) with tune-fit $\tau_{f1}^{\text{ext}}$. For Scry~2 rows, \texttt{VarCard Ex} reports \texttt{LinkSetHead} \texttt{bayes\_f1} / marginal $\tau_{f1}$ side by side. Bold indicates column best (lowest for $|\text{Fwd}-\text{Rev}|$ and solo latency). Latencies are $600\,\text{W}$ solo \texttt{bs=1} medians. -- indicates directional gap not run on \texttt{ReasonRank-7B} due to CoT decode cost. $^\dagger$\texttt{ReasonRank-7B} $d{=}50$ evaluated on an $N{=}200$ panel ($100$ $2$-hop + $100$ $3$-hop, reusing tune $d{=}20$ $\tau_{f1}^{\text{ext}}$; $0.0\%$ Exact-Set).}
+\label{tab:closed_matrix}
+\scriptsize
+\setlength{\tabcolsep}{4.0pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccccc}
+\toprule
+Controller & MSQ $d{=}20$ & MSQ $d{=}20$ & MSQ $d{=}20$ & MSQ $d{=}50$ & 2Wiki OOD & 2Wiki 1-Pass & VarCard OOD & Solo Latency \\
+ & 3--4h $k{=}|Y^+|$ & Exact-Set & All $k{=}|Y^+|$ & 3--4h $k{=}|Y^+|$ & $k{=}|Y^+|$ & $|\text{Fwd}-\text{Rev}|$ (pp) & Exact-Set (\%) & $d{=}20 / d{=}50$ (ms) \\
+\midrule
+\textbf{\texttt{Scry2-4B} (3-seed)} & \textbf{78.0} & \textbf{75.0} & \textbf{82.0} & \textbf{65.5} & \textbf{95.2} & 0.1 & 78.0 / \textbf{89.2} & 79.4 / 229.6 \\
+\texttt{Scry-4B} (3-seed) & 72.3 & 65.1 & 76.9 & 57.7 & 91.1 & 5.3 & 69.6 & 71.7 / 202.5 \\
+\textbf{\texttt{Scry2-0.8B} (3-seed)} & 66.3 & 64.0 & 72.6 & 48.7 & 90.8 & 0.9 & \textbf{82.5} / 88.0 & 25.0 / 64.3 \\
+\texttt{Scry-0.8B} (rebal, 3-seed) & 57.3 & 51.0 & 65.9 & 39.7 & 81.7 & 8.3 & 70.2 & 20.8 / 49.0 \\
+\texttt{Scry-0.8B} (orig.\ sched, 3-seed) & 56.3 & 50.2 & 65.7 & 36.9 & 80.2 & 11.9 & 64.8 & 20.8 / 49.0 \\
+\texttt{Ensemble-0.8B} (Seed 42, $K{=}3/4/4$) & 68.8 & 66.5 & 74.1 & 51.3 & 92.3 & 0.3 & 81.0 / 85.4 & 77.7 / 261.4 \\
+\midrule
+\texttt{QRRanker-4B} (25L) & 49.4 & 44.4 & 60.4 & 26.6 & 76.0 & 5.8 & 48.0 & 57.3 / 166.4 \\
+\texttt{jina-reranker-v3.5} (0.6B) & 20.8 & 20.8 & 32.0 & 10.1 & 36.4 & 28.2 & 41.1 & 32.3 / 117.0 \\
+\texttt{jina-reranker-v3} (0.6B) & 18.4 & 20.9 & 30.5 & 12.2 & 37.3 & 30.7 & 42.6 & 23.6 / 63.1 \\
+\texttt{Qwen3-Reranker-4B} (pairwise) & 15.6 & 16.0 & 27.1 & 8.2 & 22.0 & \textbf{0.0} & 20.9 & 220.8 / 559.9 \\
+\texttt{bge-reranker-v2-m3} (0.6B) & 14.8 & 15.8 & 25.0 & 7.4 & 25.2 & \textbf{0.0} & 28.8 & \textbf{15.6} / \textbf{44.2} \\
+\texttt{BlockRank-7B} (L20 readout) & 6.3 & 12.4 & 17.1 & 1.9 & 15.5 & 0.2 & 32.3 & 129.5 / 439.9 \\
+\texttt{ReasonRank-7B} (CoT decode) & 26.9 & 31.1 & 44.1 & 21.0$^\dagger$ & 76.2 & -- & 43.4 & 6.5s / 35.4s \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}

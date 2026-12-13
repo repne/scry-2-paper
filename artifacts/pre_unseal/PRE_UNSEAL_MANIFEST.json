@@ -1,0 +1,536 @@
+{
+  "status": "PRE_UNSEAL_FROZEN_SINGLE_OPERATING_POINT_LOCK",
+  "sealed_splits_touched": 0,
+  "sealed_target": "sealed_v2_2wiki_varcard (N=3,000, SHA-256 ebc2ae33b48c27a92b01d8fcc3080fe126efb640a6e3fd7b4f01a02423bf1553)",
+  "calibration_split": "musique_dev_tune (N=1,208) ONLY \u2014 ZERO 2wiki_varcard_dev / ZERO sealed fitting",
+  "locked_closed_pool_decode_mode": {
+    "mode": "head1b_f1",
+    "selection_protocol": "pre_registered_zero_2wiki_musique_dev_tune_only",
+    "varcard_exact_set_pct": 78.033,
+    "varcard_f1_pct": 96.137,
+    "side_by_side_varcard_dev_metrics": [
+      {
+        "mode": "head1b_f1",
+        "varcard_exact_set_pct": 78.033,
+        "varcard_f1_pct": 96.137
+      },
+      {
+        "mode": "head1b_f2",
+        "varcard_exact_set_pct": 89.0,
+        "varcard_f1_pct": 97.679
+      },
+      {
+        "mode": "head1a_tau_f1",
+        "varcard_exact_set_pct": 89.233,
+        "varcard_f1_pct": 97.826
+      }
+    ]
+  },
+  "locked_open_corpus_config": {
+    "status": "locked",
+    "selection_split": "2wiki_varcard_dev_open_corpus",
+    "retriever": "bge_m3",
+    "round": 2,
+    "policy": "head1a_tau_f1",
+    "exact_set_em_primary_policy": "head1a_tau_f1",
+    "exact_set_em_secondary_policy": "always_head1b_f1",
+    "chain_recall_primary_policy": "always_head1b_f2",
+    "chain_recall_secondary_policy": "top4",
+    "exact_set_em_pct": 65.7,
+    "passage_f1_pct": 89.912,
+    "chain_recall_pct": 70.833,
+    "t2_active_pool_ceiling_pct": 85.167,
+    "t3_active_pool_ceiling_pct": 79.4,
+    "t2_exceeds_t3_active_ceiling": true,
+    "n_seeds": 3
+  },
+  "closed_pool_exact_set_primary": {
+    "metric": "Exact-Set EM",
+    "mode": "head1b_f1",
+    "calibration_split": "musique_dev_tune (N=1,208) pre-registered (zero 2Wiki selection)",
+    "secondary_columns": [
+      "head1b_f2",
+      "head1a_tau_f1",
+      "k=gold"
+    ],
+    "fixed_budget_diagnostic": "k=gold reported alongside as fixed-budget oracle-count diagnostic for all arms"
+  },
+  "reader_routing_primary": {
+    "primary_mode": "head1b_f2",
+    "fixed_size_control": "top4"
+  },
+  "open_corpus_sealed_varcard_primary": {
+    "retriever": "bge_m3",
+    "round": 2,
+    "exact_set_em_primary_policy": "head1a_tau_f1",
+    "exact_set_em_secondary_policy": "always_head1b_f1",
+    "chain_recall_primary_policy": "always_head1b_f2",
+    "chain_recall_secondary_policy": "top4",
+    "t2_active_pool_ceiling_pct": 85.167,
+    "t3_active_pool_ceiling_pct": 79.4,
+    "t2_exceeds_t3_active_ceiling": true,
+    "secondary_rounds": [
+      3
+    ],
+    "secondary_retrievers": [
+      "bm25"
+    ],
+    "secondary_diagnostics": [
+      "qwen35_4b_answer_em",
+      "qwen35_4b_joint_exact_set_answer_em",
+      "no_context_and_oracle_gold_bounds"
+    ],
+    "binary_choice_answer_em_note": "Binary-choice Answer EM dropped from sealed VarCard primary due to 'Which X or Y?' parametric/coin-flip floor; Qwen3.5-4B Answer/Joint EM + no_context/oracle_gold bounds retained strictly as secondary diagnostics."
+  },
+  "comparators": {
+    "scry_multi_seed": [
+      "scry_v2_4b",
+      "scry_v1_4b",
+      "scry_v2_08b",
+      "scry_v1_a4_08b",
+      "scry_v1_pub_08b"
+    ],
+    "scry_controls": [
+      "ensemble_08b",
+      "head1c_count_calibrated"
+    ],
+    "external_open_corpus": [
+      "qrranker_4b",
+      "jina_v3_5",
+      "jina_v3_5_scry4b_qtransfer",
+      "jina_v3",
+      "qwen3_reranker_4b",
+      "bge_v2_m3"
+    ],
+    "external_closed_pool_additional": [
+      "blockrank_7b"
+    ],
+    "reasonrank_7b_note": "ReasonRank-7B pure ordinal output yields constant k*=2 under thresholding; evaluated at k=gold and tau_f1_ext on dev splits."
+  },
+  "baseline_stop_rules": {
+    "primary_external_stop_rule": "tau_f1_ext_clamped_2_4",
+    "calibration_split": "musique_dev_tune (N=1,208) strictly",
+    "fixed_budget_diagnostics": {
+      "closed_pool": "k=gold",
+      "open_corpus": "top4"
+    }
+  },
+  "statistical_protocol": {
+    "method": "two-sided paired bootstrap 95% CI over per-item 3-seed means (SCRY_V2_PLAN.md \u00a75)",
+    "n_boot": 10000,
+    "seed": 20261211,
+    "single_seed_binary_exact_ci": "paired Tango 95% CI reported alongside bootstrap when S=1 binary",
+    "per_seed_reporting": "per-seed [s42, s43, s44] values and mean \u00b1 SD logged transparently in V2_CLOSURE_REPORT.md, v2_closure_summary.json, and sealed unseal report"
+  },
+  "confirmatory_hypotheses": {
+    "total_confirmatory_tests": 10,
+    "split": "sealed_v2_2wiki_varcard (N=3,000: 1,500 comparison + 1,500 bridge_comparison)",
+    "decision_criterion": "two-sided 95% paired bootstrap CI lower bound > 0 (n_boot=10000, seed=20261211, over per-item 3-seed means)",
+    "hypotheses": [
+      {
+        "id": "H1",
+        "family": "co_primary_1_closed_pool_d20_exact_set_em",
+        "metric": "Exact-Set EM",
+        "focus_arm": "scry_v2_4b",
+        "focus_mode": "head1b_f1",
+        "comparator_arm": "scry_v1_4b",
+        "comparator_mode": "head1a_tau_f1",
+        "test": "two_sided_95_ci_gt_0"
+      },
+      {
+        "id": "H2",
+        "family": "co_primary_1_closed_pool_d20_exact_set_em",
+        "metric": "Exact-Set EM",
+        "focus_arm": "scry_v2_4b",
+        "focus_mode": "head1b_f1",
+        "comparator_arm": "scry_v2_4b_head1c_count",
+        "comparator_mode": "head1c_count",
+        "test": "two_sided_95_ci_gt_0"
+      },
+      {
+        "id": "H3",
+        "family": "co_primary_1_closed_pool_d20_exact_set_em",
+        "metric": "Exact-Set EM",
+        "focus_arm": "scry_v2_4b",
+        "focus_mode": "head1b_f1",
+        "comparator_arm": "qrranker_4b",
+        "comparator_mode": "tau_f1_ext_2_4",
+        "test": "two_sided_95_ci_gt_0"
+      },
+      {
+        "id": "H4",
+        "family": "co_primary_1_closed_pool_d20_exact_set_em",
+        "metric": "Exact-Set EM",
+        "focus_arm": "scry_v2_4b",
+        "focus_mode": "head1b_f1",
+        "comparator_arm": "jina_v3_5",
+        "comparator_mode": "tau_f1_ext_2_4",
+        "test": "two_sided_95_ci_gt_0"
+      },
+      {
+        "id": "H5",
+        "family": "co_primary_2a_open_corpus_bge_m3_t2_exact_set_em",
+        "retriever": "bge_m3",
+        "round": 2,
+        "metric": "Exact-Set EM",
+        "focus_arm": "scry_v2_4b",
+        "focus_policy": "head1a_tau_f1",
+        "comparator_arm": "scry_v1_4b",
+        "comparator_policy": "v1_tau_f1",
+        "test": "two_sided_95_ci_gt_0"
+      },
+      {
+        "id": "H6",
+        "family": "co_primary_2a_open_corpus_bge_m3_t2_exact_set_em",
+        "retriever": "bge_m3",
+        "round": 2,
+        "metric": "Exact-Set EM",
+        "focus_arm": "scry_v2_4b",
+        "focus_policy": "head1a_tau_f1",
+        "comparator_arm": "qrranker_4b",
+        "comparator_policy": "tau_f1_ext",
+        "test": "two_sided_95_ci_gt_0"
+      },
+      {
+        "id": "H7",
+        "family": "co_primary_2a_open_corpus_bge_m3_t2_exact_set_em",
+        "retriever": "bge_m3",
+        "round": 2,
+        "metric": "Exact-Set EM",
+        "focus_arm": "scry_v2_4b",
+        "focus_policy": "head1a_tau_f1",
+        "comparator_arm": "jina_v3_5",
+        "comparator_policy": "tau_f1_ext",
+        "test": "two_sided_95_ci_gt_0"
+      },
+      {
+        "id": "H8",
+        "family": "co_primary_2a_open_corpus_bge_m3_t2_exact_set_em",
+        "retriever": "bge_m3",
+        "round": 2,
+        "metric": "Exact-Set EM",
+        "focus_arm": "scry_v2_4b",
+        "focus_policy": "head1a_tau_f1",
+        "comparator_arm": "jina_v3_5_scry4b_qtransfer",
+        "comparator_policy": "tau_f1_ext",
+        "test": "two_sided_95_ci_gt_0"
+      },
+      {
+        "id": "H9",
+        "family": "co_primary_2b_open_corpus_bge_m3_t2_chain_recall",
+        "retriever": "bge_m3",
+        "round": 2,
+        "metric": "Chain Recall",
+        "focus_arm": "scry_v2_4b",
+        "focus_policy": "always_head1b_f2",
+        "comparator_arm": "qrranker_4b",
+        "comparator_policy": "top4",
+        "test": "two_sided_95_ci_gt_0"
+      },
+      {
+        "id": "H10",
+        "family": "co_primary_2b_open_corpus_bge_m3_t2_chain_recall",
+        "retriever": "bge_m3",
+        "round": 2,
+        "metric": "Chain Recall",
+        "focus_arm": "scry_v2_4b",
+        "focus_policy": "always_head1b_f2",
+        "comparator_arm": "jina_v3_5",
+        "comparator_policy": "top4",
+        "test": "two_sided_95_ci_gt_0"
+      }
+    ],
+    "pre_noted_precision_recall_budget_diagnostics": "Scry-v1-4B (v1_tau_sel) (tau_sel=1e-5, mean_k~3.8 vs always_head1b_f2 mean_k~3.0, expected negative raw-recall delta due to k~4 over-selection at -30 pp Exact-Set precision) and top4-vs-top4 are reported alongside Co-Primary 2B as precision-recall budget diagnostics."
+  },
+  "sealed_runner_code_sha256": {
+    "scry/data/v2_unseal.py": "8b5972d567723c7dec13bfff82b98a9ec336e80dba603144104a0a4ab67bbedd",
+    "scripts/v2_unseal_eval.py": "115ee5ba9088222e33e12fee5d8483ad291d946ab8a3797c14ea8670120786bb"
+  },
+  "seed_claim_rule": "Full 3-seed (42, 43, 44) item-means across all {v1, v2} x {0.8B, 4B} cells (plus 3-seed Stage-1 published v1-0.8B control).",
+  "checkpoints": {
+    "scry_v2_08b_3seed": [
+      {
+        "label": "Scry-v2-0.8B Seed 42",
+        "checkpoint_dir": "results/v2_phase_a/A4_seed42/final",
+        "backbone_safetensors_sha256": {
+          "model.safetensors": "312e7bb60c88df419755677fc97c6147d62116eed4313ece152df0f319d34071"
+        },
+        "scry_heads_pt_sha256": "56979718a6357a29700577e5e1c19d43c1731e7c4b515d8d7701187586e42a78",
+        "scry_set_head_pt_sha256": "43da0c0e55688bb8d438d39d514f6a8877c5707110f08cc3c2175b81414e2cbd",
+        "tune_calibration_json_path": "results/v2_closure/scry_v2_08b_seed42/tune_calibration.json",
+        "tune_calibration_json_sha256": "07d624250c19c9c62a9ea8601f8d9f1260c956f4be48e6d436e7d061be558d0b",
+        "closure_tune_cal_d20_path": "results/v2_closure/scry_v2_08b_seed42/closure_tune_cal_d20.json",
+        "closure_tune_cal_d20_sha256": "c7a54e4272a7620698df2f7cc4d1259c324a93d9ade0eda3bb06dd4833f7a13f",
+        "closure_tune_cal_d50_path": "results/v2_closure/scry_v2_08b_seed42/closure_tune_cal_d50.json",
+        "closure_tune_cal_d50_sha256": "b78cbc32ca4230b88f6701aed742318a217fb75664a07d077f4e6b23b114dcd9"
+      },
+      {
+        "label": "Scry-v2-0.8B Seed 43",
+        "checkpoint_dir": "results/v2_phase_a/A4_seed43/final",
+        "backbone_safetensors_sha256": {
+          "model.safetensors": "0bfdd457ac085f0ae4f07c61c56c7b77fe04aa80aa90693f31f3c99deba4f6ce"
+        },
+        "scry_heads_pt_sha256": "7b632d5abbebd8c99c62aba6eee83171d030ef4bcb8d08adf074b6353786a361",
+        "scry_set_head_pt_sha256": "186d0996c4980bdd5a62ac67ca471c4e1dab68d3de03fea375ad8c46d61812be",
+        "tune_calibration_json_path": "results/v2_closure/scry_v2_08b_seed43/tune_calibration.json",
+        "tune_calibration_json_sha256": "7fb4d4d87d05d1634e9b879bfb7ca02c6c2bf4a0444be1b17188f27e23b1403f",
+        "closure_tune_cal_d20_path": "results/v2_closure/scry_v2_08b_seed43/closure_tune_cal_d20.json",
+        "closure_tune_cal_d20_sha256": "6a4efc120122a443c01a5c1018ed2fec0da6db0324bf0c1c985d1f28af52876f",
+        "closure_tune_cal_d50_path": "results/v2_closure/scry_v2_08b_seed43/closure_tune_cal_d50.json",
+        "closure_tune_cal_d50_sha256": "e32ee20bfb2e967706bffaa2f4b03bef519f6530f40fd11311e28eea68602d3a"
+      },
+      {
+        "label": "Scry-v2-0.8B Seed 44",
+        "checkpoint_dir": "results/v2_phase_a/A4_seed44/final",
+        "backbone_safetensors_sha256": {
+          "model.safetensors": "ab7d301568729ebf2a462c86a93b74c53e1d366988517564d1c69a26e72d6f26"
+        },
+        "scry_heads_pt_sha256": "943f5a4c0d083b00ff2198c7387f340e6def238d2186b5604553e129b76bc301",
+        "scry_set_head_pt_sha256": "7e5a3ef38f492150577a8e9f985a92b80c82ddecb4001917c557545b04135204",
+        "tune_calibration_json_path": "results/v2_closure/scry_v2_08b_seed44/tune_calibration.json",
+        "tune_calibration_json_sha256": "d2759154d069ee991ed0e559a8e0fba873c7f40d17b65f6340a2d093eaa2da38",
+        "closure_tune_cal_d20_path": "results/v2_closure/scry_v2_08b_seed44/closure_tune_cal_d20.json",
+        "closure_tune_cal_d20_sha256": "4b17cc9f1de5924ae8cc38b08c109472a6fdddd385433da7a1491402964c6d5f",
+        "closure_tune_cal_d50_path": "results/v2_closure/scry_v2_08b_seed44/closure_tune_cal_d50.json",
+        "closure_tune_cal_d50_sha256": "1799572441f4e1ef74c5a3a9fda660362b6a79f2ea1a3a466c9df9c1c4a5e434"
+      }
+    ],
+    "scry_v2_4b_3seed": [
+      {
+        "label": "Scry-v2-4B Seed 42",
+        "checkpoint_dir": "results/v2_phase_b/scry_v2_4b_seed42/final",
+        "backbone_safetensors_sha256": {
+          "model.safetensors": "c3f6453d60f24658cbb3d9cc06a1638fb4a3d8bde0f8bd27e1d8b5bdd83b2426"
+        },
+        "scry_heads_pt_sha256": "6c2590c156c7aaa7d86bb404c230099d3e12f85a85e117d09da7d7e6b035a989",
+        "scry_set_head_pt_sha256": "c3b5ab89bb5dadfacf78ac2eeec0f12b1ff5f3a44cc24fe323a982bba5a4ce23",
+        "tune_calibration_json_path": "results/v2_closure/scry_v2_4b_seed42/tune_calibration.json",
+        "tune_calibration_json_sha256": "4085417664884de4901b3b61dc7884c0a06a28755578a1335a36c4dfea454d09",
+        "closure_tune_cal_d20_path": "results/v2_closure/scry_v2_4b_seed42/closure_tune_cal_d20.json",
+        "closure_tune_cal_d20_sha256": "9b5e3bc1110e8e0a8cadc07866171e222d9d7fdff59f905fd213784071feca34",
+        "closure_tune_cal_d50_path": "results/v2_closure/scry_v2_4b_seed42/closure_tune_cal_d50.json",
+        "closure_tune_cal_d50_sha256": "c63600b17ee68c119c93e9876fb16be1e722a4097cf716d4dbaac9c42521f985"
+      },
+      {
+        "label": "Scry-v2-4B Seed 43",
+        "checkpoint_dir": "results/v2_closure/scry_v2_4b_seed43/final",
+        "backbone_safetensors_sha256": {
+          "model.safetensors": "3575b0822f685b026505d0573003a6823f8e336e5fc564d32657893e409310b2"
+        },
+        "scry_heads_pt_sha256": "2c4bee2ca7c7ae94f4702bb3a7f54ffd6e43c9c6aeabdc806108a00cef8294b2",
+        "scry_set_head_pt_sha256": "e61cf4df87296938449bad04aa10d3474a33b819b95b8fbd5e54868562147fce",
+        "tune_calibration_json_path": "results/v2_closure/scry_v2_4b_seed43/tune_calibration.json",
+        "tune_calibration_json_sha256": "46434fb3ba0dca1d765954b14e5152e40a0801a83106c13be39c7eb3012f287f",
+        "closure_tune_cal_d20_path": "results/v2_closure/scry_v2_4b_seed43/closure_tune_cal_d20.json",
+        "closure_tune_cal_d20_sha256": "420447a7fbdcd05c811b2305b047a254e64d2a03c9ceca2c879fd1dd9b731520",
+        "closure_tune_cal_d50_path": "results/v2_closure/scry_v2_4b_seed43/closure_tune_cal_d50.json",
+        "closure_tune_cal_d50_sha256": "19ccc4091566392e0c4b252e447a88b9da16405e1ed2862cee7e2508423a1e0e"
+      },
+      {
+        "label": "Scry-v2-4B Seed 44",
+        "checkpoint_dir": "results/v2_closure/scry_v2_4b_seed44/final",
+        "backbone_safetensors_sha256": {
+          "model.safetensors": "f442b067787f6c9698abff1551321faf83de6b7d02283d3f2884229474f77586"
+        },
+        "scry_heads_pt_sha256": "a307f2972e57038f20c62162cd7a3ccee8b130adea86dd388992921a9f33e379",
+        "scry_set_head_pt_sha256": "0026fa3b3515e66cd7ffe56945f3fe60d1dd11f1d7fc1b811daa3d0b11ab7727",
+        "tune_calibration_json_path": "results/v2_closure/scry_v2_4b_seed44/tune_calibration.json",
+        "tune_calibration_json_sha256": "f2686633048ad9c3215ff3c281e0cc756612106717e54a2627babc34e2e5b72a",
+        "closure_tune_cal_d20_path": "results/v2_closure/scry_v2_4b_seed44/closure_tune_cal_d20.json",
+        "closure_tune_cal_d20_sha256": "d7fd015d51a385955c718bac6593ec0c6f2eb45a7c23eb5afa468c7ed55a3f54",
+        "closure_tune_cal_d50_path": "results/v2_closure/scry_v2_4b_seed44/closure_tune_cal_d50.json",
+        "closure_tune_cal_d50_sha256": "83bd929932c83e5238a30c59c11ab07e2230b6711f3c9d42eaa682088d146998"
+      }
+    ],
+    "scry_v1_4b_3seed": [
+      {
+        "label": "Scry-v1-4B Seed 42",
+        "checkpoint_dir": "results/v2_phase_b/scry_v1_4b_seed42/final",
+        "backbone_safetensors_sha256": {
+          "model.safetensors": "3eb736e9b125f82b4055f3c733edfe4cd5fb210591f1a90faf177493b08e0be3"
+        },
+        "scry_heads_pt_sha256": "42eff0abfbb6488226fc071c797e9f4b5b56caf10338a48edbf9f8c95b130276",
+        "scry_set_head_pt_sha256": null,
+        "tune_calibration_json_path": null,
+        "tune_calibration_json_sha256": null,
+        "closure_tune_cal_d20_path": "results/v2_closure/scry_v1_4b_seed42/closure_tune_cal_d20.json",
+        "closure_tune_cal_d20_sha256": "9c6855f1a7885e7ebbf62b1e8e55efcb71ebe96105c87af44e37098951c67ae2",
+        "closure_tune_cal_d50_path": "results/v2_closure/scry_v1_4b_seed42/closure_tune_cal_d50.json",
+        "closure_tune_cal_d50_sha256": "b92fdee55895da7fdb91a6d0d2ba906b93bb5f8f2f6f4b775154d199d263d919"
+      },
+      {
+        "label": "Scry-v1-4B Seed 43",
+        "checkpoint_dir": "results/v2_closure/scry_v1_4b_seed43/final",
+        "backbone_safetensors_sha256": {
+          "model.safetensors": "22fd84980cdfda3d18c1f39682432bb09e487579c1317b9e73e33fc20e9a8391"
+        },
+        "scry_heads_pt_sha256": "733853b9b6e66c6e4d3135dca3ac2f6b2401b162e9864c1dc5af9e5127225615",
+        "scry_set_head_pt_sha256": null,
+        "tune_calibration_json_path": null,
+        "tune_calibration_json_sha256": null,
+        "closure_tune_cal_d20_path": "results/v2_closure/scry_v1_4b_seed43/closure_tune_cal_d20.json",
+        "closure_tune_cal_d20_sha256": "f9fdf38c715bb9298deeebef2194d358ab479cc5739c10950ba055b3ad9b63cc",
+        "closure_tune_cal_d50_path": "results/v2_closure/scry_v1_4b_seed43/closure_tune_cal_d50.json",
+        "closure_tune_cal_d50_sha256": "bd21162c97e672bf651ee768fd31407d48f25aedc12cb01a7e5c34215737a322"
+      },
+      {
+        "label": "Scry-v1-4B Seed 44",
+        "checkpoint_dir": "results/v2_closure/scry_v1_4b_seed44/final",
+        "backbone_safetensors_sha256": {
+          "model.safetensors": "068f76e0e3f51f88123e44f9448be9a690f02e95fd897a9ec1a5d5fe25a80154"
+        },
+        "scry_heads_pt_sha256": "32546c4ebcb82f874fb99bd438ab0987bc5cedec35979b98cea9b5660076bc11",
+        "scry_set_head_pt_sha256": null,
+        "tune_calibration_json_path": null,
+        "tune_calibration_json_sha256": null,
+        "closure_tune_cal_d20_path": "results/v2_closure/scry_v1_4b_seed44/closure_tune_cal_d20.json",
+        "closure_tune_cal_d20_sha256": "df0abac681c9d6bed3eb80effec605cf51bdc09ae827165b19eee751fda8d4e5",
+        "closure_tune_cal_d50_path": "results/v2_closure/scry_v1_4b_seed44/closure_tune_cal_d50.json",
+        "closure_tune_cal_d50_sha256": "dcbfa0af0496fb6a004958e78e3c318d774e72ea55681f60e212828849747a82"
+      }
+    ],
+    "scry_v1_a4_08b_3seed": [
+      {
+        "label": "Scry-v1-A4-0.8B Seed 42",
+        "checkpoint_dir": "results/v2_closure/scry_v1_a4_08b_seed42/final",
+        "backbone_safetensors_sha256": {
+          "model.safetensors": "9668e8cbf975ed143fe97de9c992b897be3afd072bde1c5cea3d88b308186918"
+        },
+        "scry_heads_pt_sha256": "e14e7df5a14458784f1780e00b8dbb36111a2ff2ee4ae1db459ffc123f1fdd6b",
+        "scry_set_head_pt_sha256": null,
+        "tune_calibration_json_path": null,
+        "tune_calibration_json_sha256": null,
+        "closure_tune_cal_d20_path": "results/v2_closure/scry_v1_a4_08b_seed42/closure_tune_cal_d20.json",
+        "closure_tune_cal_d20_sha256": "9d00233f31843d1400fc1eef9ec4167b5f98dc94ec9e2a9b48d135a5a0cdcea6",
+        "closure_tune_cal_d50_path": "results/v2_closure/scry_v1_a4_08b_seed42/closure_tune_cal_d50.json",
+        "closure_tune_cal_d50_sha256": "8b7aa35f03503c9d6eccac1f649a5cefa33ea9baaa760c12d3d25b78e36f8e93"
+      },
+      {
+        "label": "Scry-v1-A4-0.8B Seed 43",
+        "checkpoint_dir": "results/v2_closure/scry_v1_a4_08b_seed43/final",
+        "backbone_safetensors_sha256": {
+          "model.safetensors": "3ed07447c879c01190f5f11a2a9fbbd71ef12c4898dd7b0c286022e8a9f373dd"
+        },
+        "scry_heads_pt_sha256": "f029c75d4e5c8fa9249e25e02a59a7565a071f2285eb12842efed369e4c0206c",
+        "scry_set_head_pt_sha256": null,
+        "tune_calibration_json_path": null,
+        "tune_calibration_json_sha256": null,
+        "closure_tune_cal_d20_path": "results/v2_closure/scry_v1_a4_08b_seed43/closure_tune_cal_d20.json",
+        "closure_tune_cal_d20_sha256": "5b12ddeafd7a8b5a6b6aabadd65f296a8da656bc82d5a1078ce88285d9f1c4af",
+        "closure_tune_cal_d50_path": "results/v2_closure/scry_v1_a4_08b_seed43/closure_tune_cal_d50.json",
+        "closure_tune_cal_d50_sha256": "0aaebaf1e88ec1b1272aba04e9b2682bd0285972e5c1e99ec525c7d34d51cda3"
+      },
+      {
+        "label": "Scry-v1-A4-0.8B Seed 44",
+        "checkpoint_dir": "results/v2_closure/scry_v1_a4_08b_seed44/final",
+        "backbone_safetensors_sha256": {
+          "model.safetensors": "9be0728375575d1b0b005459daa7e961f1ffab721bfee8f04521e825046f672f"
+        },
+        "scry_heads_pt_sha256": "c03588dec519e0f6cb1afafc32f1f5467353ce09dabcb04a8fb3845c41fd7f11",
+        "scry_set_head_pt_sha256": null,
+        "tune_calibration_json_path": null,
+        "tune_calibration_json_sha256": null,
+        "closure_tune_cal_d20_path": "results/v2_closure/scry_v1_a4_08b_seed44/closure_tune_cal_d20.json",
+        "closure_tune_cal_d20_sha256": "8b0b129780e35058f825dfb655f3f286874a20d9dbb101ef700c9a7a4dc98b6d",
+        "closure_tune_cal_d50_path": "results/v2_closure/scry_v1_a4_08b_seed44/closure_tune_cal_d50.json",
+        "closure_tune_cal_d50_sha256": "74611f3f6c81229c753224dd64fc4d048706d3ee79074b9200b58542d3aca9d8"
+      }
+    ],
+    "scry_v1_pub_08b_3seed": [
+      {
+        "label": "Scry-v1-Pub-0.8B Seed 42",
+        "checkpoint_dir": "results/stage1/scry_0.8b_qrepeat_seed42/final",
+        "backbone_safetensors_sha256": {
+          "model.safetensors": "a657a8a31e368486172c454a98de8b9b3c8be223a8480c8d9ced0b41f2504df6"
+        },
+        "scry_heads_pt_sha256": "5aa3c4871ea6e916ac1be83d2ae1610329d7560c4bfcccf9a558024f6e9e9442",
+        "scry_set_head_pt_sha256": null,
+        "tune_calibration_json_path": null,
+        "tune_calibration_json_sha256": null,
+        "closure_tune_cal_d20_path": "results/v2_closure/scry_v1_pub_08b_seed42/closure_tune_cal_d20.json",
+        "closure_tune_cal_d20_sha256": "699e68a4bbf295ae5210ce2285ec923b26e9860ed6edb3d5e1411299705045a3",
+        "closure_tune_cal_d50_path": "results/v2_closure/scry_v1_pub_08b_seed42/closure_tune_cal_d50.json",
+        "closure_tune_cal_d50_sha256": "1f4ff5a016c36ea7427b0613bc5eef23f0a36e1162c6880504e4f3b79f173a69"
+      },
+      {
+        "label": "Scry-v1-Pub-0.8B Seed 43",
+        "checkpoint_dir": "results/stage1/scry_0.8b_qrepeat_seed43/final",
+        "backbone_safetensors_sha256": {
+          "model.safetensors": "6e867377917dbb47825dbdce8cc7a596b4b93f18e8e1d668fc9104480e0ebde8"
+        },
+        "scry_heads_pt_sha256": "514a8c4191ae76d92b2416ddc4bfe8997fdeb6ebd2ee0eeed1a2de662f3cbfbc",
+        "scry_set_head_pt_sha256": null,
+        "tune_calibration_json_path": null,
+        "tune_calibration_json_sha256": null,
+        "closure_tune_cal_d20_path": "results/v2_closure/scry_v1_pub_08b_seed43/closure_tune_cal_d20.json",
+        "closure_tune_cal_d20_sha256": "2c70fdef1fd68676bc682e72f11bb3d86b53a3ccf37f6780d26eea5bc3e0064f",
+        "closure_tune_cal_d50_path": "results/v2_closure/scry_v1_pub_08b_seed43/closure_tune_cal_d50.json",
+        "closure_tune_cal_d50_sha256": "afea2b22906fd3576ec1dcad5fd005b4e1e839dd491b9e6aaa0802d86f2c8618"
+      },
+      {
+        "label": "Scry-v1-Pub-0.8B Seed 44",
+        "checkpoint_dir": "results/stage1/scry_0.8b_qrepeat_seed44/final",
+        "backbone_safetensors_sha256": {
+          "model.safetensors": "45de98e6cea721e86feff5d3c29ebde00fb73429acc8f1602de20033aaa61dad"
+        },
+        "scry_heads_pt_sha256": "3d578d0cac56f26ba1ae78f1486411ee45ac7f7ef06c0db604c7c983512dce4a",
+        "scry_set_head_pt_sha256": null,
+        "tune_calibration_json_path": null,
+        "tune_calibration_json_sha256": null,
+        "closure_tune_cal_d20_path": "results/v2_closure/scry_v1_pub_08b_seed44/closure_tune_cal_d20.json",
+        "closure_tune_cal_d20_sha256": "ec381922ac178bffa117dfb8332fd0bf578af9d8bf43b9f3c5722b6f2b063a26",
+        "closure_tune_cal_d50_path": "results/v2_closure/scry_v1_pub_08b_seed44/closure_tune_cal_d50.json",
+        "closure_tune_cal_d50_sha256": "f14ec6f4977fb52dd96e90542fcbaa874b15163892a04c949a25b3c274a21461"
+      }
+    ],
+    "additional_controls": [
+      {
+        "label": "Ensemble-0.8B Seed 42",
+        "checkpoint_dir": "results/v2_phase_a/A4_seed42/final",
+        "backbone_safetensors_sha256": {
+          "model.safetensors": "312e7bb60c88df419755677fc97c6147d62116eed4313ece152df0f319d34071"
+        },
+        "scry_heads_pt_sha256": "56979718a6357a29700577e5e1c19d43c1731e7c4b515d8d7701187586e42a78",
+        "scry_set_head_pt_sha256": "43da0c0e55688bb8d438d39d514f6a8877c5707110f08cc3c2175b81414e2cbd",
+        "tune_calibration_json_path": "results/v2_closure/ensemble_08b_seed42/tune_calibration.json",
+        "tune_calibration_json_sha256": "07d624250c19c9c62a9ea8601f8d9f1260c956f4be48e6d436e7d061be558d0b",
+        "closure_tune_cal_d20_path": "results/v2_closure/ensemble_08b_seed42/closure_tune_cal_d20.json",
+        "closure_tune_cal_d20_sha256": "3ea892939699b6c8487bd83bf4d5c8f314be8c66507fdd560eef545a8dced305",
+        "closure_tune_cal_d50_path": "results/v2_closure/ensemble_08b_seed42/closure_tune_cal_d50.json",
+        "closure_tune_cal_d50_sha256": "6f39f40711308729553ef76d661f32144724f00db8e9cf505ea5532b44208919"
+      },
+      {
+        "label": "Ablation FP32-Master Scry-v2-0.8B Seed 42",
+        "checkpoint_dir": "results/v2_closure/ablation_fp32_master_v2_08b_seed42/final",
+        "backbone_safetensors_sha256": {
+          "model.safetensors": "bce37587085c371cf67888aff4862cb2007d11b8ea9757dff6e3924380313f11"
+        },
+        "scry_heads_pt_sha256": "e897aa930d44fa4f7ab48aee48ab1f6a6db688bab57d914e0a75aff6afdcdc39",
+        "scry_set_head_pt_sha256": "09f61b71a9c173a4101a19899622c88ee84ced819914dca64f139dfae289c3c4",
+        "tune_calibration_json_path": null,
+        "tune_calibration_json_sha256": null,
+        "closure_tune_cal_d20_path": null,
+        "closure_tune_cal_d20_sha256": null,
+        "closure_tune_cal_d50_path": null,
+        "closure_tune_cal_d50_sha256": null
+      }
+    ]
+  },
+  "v2_lock_hygiene": {
+    "musique_dev_tune_count": 1208,
+    "musique_dev_tune_sha256": "c7356c3a9ae09bc53b8e0c5f511086c1cf7931e725d21b557b8a71c83041ca68",
+    "musique_dev_eval_count": 1209,
+    "musique_dev_eval_sha256": "d8e1fd0b721d826f30ff7601ae36231db3ec9359fb8a2236e4969936149ca473",
+    "2wiki_varcard_dev_count": 1000,
+    "2wiki_varcard_dev_sha256": "4e0c2bba17e7a614c99d510dcf8de2692f0dbc3118e58f7401289d28938f278d",
+    "sealed_v2_2wiki_varcard_count": 3000,
+    "sealed_v2_2wiki_varcard_sha256": "ebc2ae33b48c27a92b01d8fcc3080fe126efb640a6e3fd7b4f01a02423bf1553",
+    "sealed_v2_2wiki_varcard_hits": 0,
+    "reserve_half2_count": 2643,
+    "reserve_half2_sha256": "764c8d83d2ed2544216c1b0bb67baeb85b191248f8703cf7f6e9902608236a44",
+    "reserve_half2_hits": 0,
+    "swe_verified_minus_lite_count": 407,
+    "swe_verified_minus_lite_sha256": "29fa3bfae55632472fed38e3cb8916c66deb049eef5e88dca9253167a3ddd18e",
+    "swe_verified_minus_lite_hits": 0
+  }
+}
