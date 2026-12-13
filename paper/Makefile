@@ -18,9 +18,9 @@ figures:
 	SCRY_ARTIFACTS_DIR=$(ARTIFACTS_DIR) $(PYTHON) generate_figures.py
 
 pdf: tables figures main.tex references.bib
-	@if command -v $(LATEXMK) >/dev/null 2>&1 && command -v kpsewhich >/dev/null 2>&1 && kpsewhich pdflatex.fmt >/dev/null 2>&1; then \
+	@if command -v $(LATEXMK) >/dev/null 2>&1 && command -v pdflatex >/dev/null 2>&1 && command -v bibtex >/dev/null 2>&1; then \
 		$(LATEXMK) -pdf -interaction=nonstopmode -halt-on-error main.tex; \
-	elif command -v pdflatex >/dev/null 2>&1 && command -v bibtex >/dev/null 2>&1 && command -v kpsewhich >/dev/null 2>&1 && kpsewhich pdflatex.fmt >/dev/null 2>&1; then \
+	elif command -v pdflatex >/dev/null 2>&1 && command -v bibtex >/dev/null 2>&1; then \
 		pdflatex -interaction=nonstopmode -halt-on-error main.tex && \
 		bibtex main && \
 		pdflatex -interaction=nonstopmode -halt-on-error main.tex && \
@@ -35,10 +35,10 @@ pdf: tables figures main.tex references.bib
 release-assets: tables figures main.tex references.bib
 	@mkdir -p $(RELEASE_DIR)
 	@printf '\\ifx\\pdfinfoomitdate\\undefined\\else\\pdfinfoomitdate=1\\pdfsuppressptexinfo=-1\\pdftrailerid{}\\fi\\input{main.tex}\n' > release_main.tex
-	@if command -v $(LATEXMK) >/dev/null 2>&1 && command -v kpsewhich >/dev/null 2>&1 && kpsewhich pdflatex.fmt >/dev/null 2>&1; then \
+	@if command -v $(LATEXMK) >/dev/null 2>&1 && command -v pdflatex >/dev/null 2>&1 && command -v bibtex >/dev/null 2>&1; then \
 		SOURCE_DATE_EPOCH=$(SOURCE_DATE_EPOCH) FORCE_SOURCE_DATE=1 \
 		$(LATEXMK) -pdf -interaction=nonstopmode -halt-on-error -jobname=scry-2-$(VERSION) release_main.tex; \
-	elif command -v pdflatex >/dev/null 2>&1 && command -v bibtex >/dev/null 2>&1 && command -v kpsewhich >/dev/null 2>&1 && kpsewhich pdflatex.fmt >/dev/null 2>&1; then \
+	elif command -v pdflatex >/dev/null 2>&1 && command -v bibtex >/dev/null 2>&1; then \
 		SOURCE_DATE_EPOCH=$(SOURCE_DATE_EPOCH) FORCE_SOURCE_DATE=1 pdflatex -interaction=nonstopmode -halt-on-error -jobname=scry-2-$(VERSION) release_main.tex && \
 		bibtex scry-2-$(VERSION) && \
 		SOURCE_DATE_EPOCH=$(SOURCE_DATE_EPOCH) FORCE_SOURCE_DATE=1 pdflatex -interaction=nonstopmode -halt-on-error -jobname=scry-2-$(VERSION) release_main.tex && \
