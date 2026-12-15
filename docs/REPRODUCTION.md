@@ -1,6 +1,6 @@
 # Reproduction Guide
 
-This guide covers three workflows: (1) fast offline CPU verification (< 20 s, no GPU or network access), (2) full GPU reproduction of the 2x2 ({Scry, Scry 2} x {0.8B, 4B}) experiments and holdout evaluation, and (3) deterministic PDF builds.
+This guide covers three workflows: (1) fast offline CPU verification (~6 s, no GPU or network access), (2) full GPU reproduction of the Scry 2 multi-hop matrix and Scry 2.1 unified continuation experiments plus both one-shot holdout unseals, and (3) deterministic PDF builds.
 
 ## 1. Environment Variables
 
@@ -16,23 +16,25 @@ All paths resolve through [`src/scry/config.py`](../src/scry/config.py). Every v
 | `HF_HOME` | Standard HuggingFace cache directory | `~/.cache/huggingface` |
 | `HF_HUB_OFFLINE` | Set to `1` to enforce strictly offline model/dataset loading | Unset |
 
-## 2. Offline CPU Audit and Unit Tests (< 20 s)
+## 2. Offline CPU Audit and Unit Tests (~6 s)
 
 ```bash
 uv venv --python 3.12 --seed .venv
-.venv/bin/pip install -e ".[dev,int4]"
-.venv/bin/python reproduce.py --cpu
-.venv/bin/pytest -v
+uv pip install --python .venv/bin/python -e ".[dev,int4]"
+CUDA_VISIBLE_DEVICES="" .venv/bin/python reproduce.py --cpu
+CUDA_VISIBLE_DEVICES="" .venv/bin/pytest -v
 ```
 
-`reproduce.py --cpu` runs seven automated verification steps against `artifacts/`:
-1. Checks SHA-256 digests and exact byte sizes for all 65 files in [`artifacts/SHA256SUMS.json`](../artifacts/SHA256SUMS.json).
-2. Verifies mutual disjointness and SHA-256 digests across `musique_dev_tune` (1,208), `musique_dev_eval` (1,209), `2wiki_varcard_dev` (1,000), `sealed_v2_2wiki_varcard` (3,000), Scry's 2Wiki splits (1,500 / 2,642 / 2,643), and `SWE-bench_Verified \ Lite` (407). It also validates [`PRE_UNSEAL_MANIFEST.json`](../artifacts/pre_unseal/PRE_UNSEAL_MANIFEST.json) (`1f01112a...`) against [`v2_unseal_receipt.json`](../artifacts/pre_unseal/v2_unseal_receipt.json) and hashes all 39 bundled Scry and ensemble calibration JSONs (checkpoint weights can be checked after download, while external-baseline thresholds use rule `tau_f1_ext_clamped_2_4`; module paths were moved under `src/scry/` and `scripts/v2_unseal_eval.py` was renamed to `scripts/run_sealed_unseal.py` after the pre-unseal lock).
-3. Runs CPU PyTorch invariant checks for $O(L)$ FP32 sentinel tail attention (< 1e-5 forward and backward parity vs. dense $O(L^2)$ attention), contiguous 3-zone `M_bi` masking (0 padding `NaN`s, prefix/tail causality, bidirectional candidate zone), and `LinkSetHead` 162-subset permutation equivariance + `CountHead` stop-gradient isolation.
-4. Recomputes closed-pool d=20 and d=50 recall, Exact-Set EM, directional gaps, single-factor 0.8B ablations, and 10,000-draw paired 3-seed bootstrap confidence intervals (`seed=20261211`).
+`reproduce.py --cpu` runs nine automated verification steps against `artifacts/`:
+1. Checks SHA-256 digests and exact byte sizes for all 91 files in [`artifacts/SHA256SUMS.json`](../artifacts/SHA256SUMS.json).
+2. Verifies mutual disjointness and SHA-256 digests across `musique_dev_tune` (1,208), `musique_dev_eval` (1,209), `2wiki_varcard_dev` (1,000), `sealed_v2_2wiki_varcard` (3,000), `v21_sealed_eval` (4,702), Scry's 2Wiki splits (1,500 / 2,642 / 2,643), and the shared repository's permanently sealed code-retrieval holdout (`SWE-bench_Verified \ Lite`, 407). It also validates [`PRE_UNSEAL_MANIFEST.json`](../artifacts/pre_unseal/PRE_UNSEAL_MANIFEST.json) (`1f01112a...`) and [`V21_PRE_UNSEAL_MANIFEST.json`](../artifacts/pre_unseal/V21_PRE_UNSEAL_MANIFEST.json) (`9fc1a421...`) against their archived unseal receipts and hashes all 39 v2 and 26 v2.1 bundled calibration JSONs (checkpoint weight digests are registered in the manifests for post-download verification).
+3. Runs CPU PyTorch invariant checks for $O(L)$ FP32 sentinel tail attention (< 1e-5 forward and backward parity vs. dense $O(L^2)$ attention), contiguous 3-zone `M_bi` masking (0 padding `NaN`s, prefix/tail causality, bidirectional candidate zone), `LinkSetHead` 162-subset permutation equivariance + `CountHead` stop-gradient isolation, $U_{1/4}$ anti-hedging and non-mutating profile overrides, and float64 Clopper-Pearson lower confidence bounds.
+4. Recomputes Scry 2 closed-pool d=20 and d=50 recall, Exact-Set EM, directional gaps, single-factor 0.8B ablations, and 10,000-draw paired 3-seed bootstrap confidence intervals (`seed=20261211`).
 5. Recomputes open-corpus multi-anchor frontier metrics (BGE-M3 and BM25), audits the 122-file K=20 active pool-cap invariant, and recomputes `Qwen4-35B-A3B` and `Llama-3.1-8B-Instruct` SQuAD Exact Match directly from raw `pred_ans` strings and `gold_answers.json.gz`.
-6. Recomputes all ten pre-registered confirmatory hypotheses (`H1..H10`, 10/10 PASS) and audits the 44-file K=20 active pool-cap invariant on `sealed_v2_2wiki_varcard` (N=3,000) directly from `artifacts/v2_results/sealed_varcard.json.gz`.
+6. Recomputes all ten pre-registered Scry 2 confirmatory hypotheses (`H1..H10`, 10/10 PASS) and audits the 44-file K=20 active pool-cap invariant on `sealed_v2_2wiki_varcard` (N=3,000) directly from `artifacts/v2_results/sealed_varcard.json.gz`.
 7. Verifies `Scry2-4B` Mixed W4/W8 (2.48 GiB VRAM, 3.17x VRAM / 3.26x disk compression, 0.166 pp max drop) parity, 600 W solo and end-to-end latencies, and 8-FullAttn-layer localization / 24L-28L truncation probes.
+8. Recomputes Scry 2.1 dev `d=50` gains, `M0..M9` zero-training readout negative result, `Mixed-1h-4h-dev` Set-EM and `Qwen3.5-4B` Reader EM, `2Wiki-VarCard` `+18.63 pp` recovery vs. `MuSiQue` trade-off, 1-hop `d=20` slot bias, 600 W `d=100` (~30K+ token) long-pool latency scaling, and 12-metric Mixed W4/W8 parity (`4B` PASS <= 0.50 pp; `0.8B` 0.80 pp).
+9. Recomputes all eight pre-registered Scry 2.1 confirmatory hypotheses (`H1..H8`: 7/8 PASS, `H2` FAIL) plus gold-document overlap-excluded sensitivity intervals on `v21_sealed_eval` (N=4,702) directly from `artifacts/v21_results/v21_sealed.json.gz`.
 
 To regenerate all LaTeX tables (`paper/tables/*.tex`) and vector figures (`paper/figures/*.{pdf,png}`) from `artifacts/` at the same time:
 
@@ -58,12 +60,16 @@ Install GPU extras on a CUDA workstation (reference hardware: NVIDIA RTX PRO 600
 
 ### Step 2: Train the 3-Seed 2x2 Factorial Matrix ({Scry, Scry 2} x {0.8B, 4B}) or Download Pretrained Weights
 
-Pretrained Seed-42 checkpoints can be downloaded directly from Hugging Face:
+Pretrained checkpoints can be downloaded directly from Hugging Face with pinned commit SHAs:
 
 ```bash
-hf download repne/Scry2-0.8B    --revision 8a687a3bfb6e968403e7f9c0e37ef6f868cb9680 --local-dir checkpoints/scry_v2_0_8b_seed_42/final
-hf download repne/Scry2-4B      --revision b7fe7a911e1e2fd8c6438941c2d679c15545b946 --local-dir checkpoints/scry_v2_4b_seed_42/final
-hf download repne/Scry2-4B-W4W8 --revision fe484971ce9747d5d7bea207339bedf09e133bc4 --local-dir checkpoints/scry_v2_4b_w4w8_compact
+hf download repne/Scry2-0.8B       --revision 8a687a3bfb6e968403e7f9c0e37ef6f868cb9680 --local-dir checkpoints/scry_v2_0_8b_seed_42/final
+hf download repne/Scry2-4B         --revision b7fe7a911e1e2fd8c6438941c2d679c15545b946 --local-dir checkpoints/scry_v2_4b_seed_42/final
+hf download repne/Scry2-4B-W4W8    --revision fe484971ce9747d5d7bea207339bedf09e133bc4 --local-dir checkpoints/scry_v2_4b_w4w8_compact
+hf download repne/Scry2.1-0.8B     --revision c7617a1bc64895c4df833466a657f5602b9f2378 --local-dir checkpoints/scry_v21_0_8b_seed_43/final
+hf download repne/Scry2.1-0.8B-W4W8 --revision 030ac15f5fe169ffc144dbe399b403b9aceab57e --local-dir checkpoints/scry_v21_0_8b_w4w8
+hf download repne/Scry2.1-4B       --revision a3996c9926753613485bbdaca06367c52fa211d8 --local-dir checkpoints/scry_v21_4b_seed_43/final
+hf download repne/Scry2.1-4B-W4W8  --revision aeb64a3771c21f0875c6c2226ad1a72afc19c4e6 --local-dir checkpoints/scry_v21_4b_w4w8_compact
 ```
 
 To train all four cells from scratch across three seeds, every checkpoint uses the constant-budget (N=23,938 pools, 2,993 optimizer steps) hop-rebalanced causal-prefix schedule and calibrates thresholds, temperatures, and cardinality biases on `musique_dev_tune` (N=1,208):
@@ -93,7 +99,7 @@ for SEED in 42 43 44; do
     --output-dir checkpoints/scry_v2_4b_seed_${SEED} --device cuda:0
 done
 
-# Seed-42 FP32-master-weight control and single-factor 0.8B ablations (Section 4 & Appendix A):
+# Seed-42 FP32-master-weight control and single-factor 0.8B ablations (Section 5.1 & Appendix A):
 .venv/bin/python scripts/train_scry_v2.py \
   --variant scry_v2 --model-id Qwen/Qwen3.5-0.8B --seed 42 --fp32-master-weights \
   --output-dir checkpoints/ablation_fp32_master_v2_0_8b_seed_42 --device cuda:0
@@ -107,7 +113,7 @@ done
 
 ### Step 3: Evaluate Closed-Pool (d=20, 50), Open-Corpus Frontier, External Rerankers, and Solo Latency
 
-> **GPU Power-Cap Note:** Latency benchmarks (`--bench-latency`, `--bench-e2e-latency`, and `probe_4b_layers.py`) verify a `600 +/- 5 W` GPU power cap by default to match Table 3. On GPUs with a different power cap, pass `--allow-non-600w` to those commands.
+> **GPU Power-Cap Note:** Latency benchmarks (`--bench-latency`, `--bench-e2e-latency`, and `probe_4b_layers.py`) verify a `600 +/- 5 W` GPU power cap by default to match Tables 2, 6, and 7. On GPUs with a different power cap, pass `--allow-non-600w` to those commands.
 
 ```bash
 # Evaluate all 15 multi-seed Scry / Scry 2 checkpoints (plus equal-latency Ensemble-0.8B control):
@@ -215,7 +221,88 @@ done
   --closure-dir results/v2_closure --unseal-dir results/v2_unseal \
   --artifacts-dir artifacts_repro --copy-calibration --update-sha256
 
-# Audit the freshly packed reproduction bundle offline:
+# Audit the freshly packed Scry 2 reproduction bundle and seal receipt offline:
+SCRY_ARTIFACTS_DIR=artifacts_repro .venv/bin/python reproduce.py --cpu --v2-only
+```
+
+### Step 6: Scry 2.1 Unified 1-4-Hop Continuation, Pre-Unseal Lock, and Sealed Holdout (N=4,702)
+
+```bash
+# 1. Download public benchmarks and build non-sealed dev/cal pools + hard-rank continuation banks (0 sealed reads):
+.venv/bin/python scripts/build_v21_banks_and_pools.py --all --device cuda:0
+
+# 2. Zero-training readout adapter negative-result ablation (M0..M9) on frozen Scry 2:
+.venv/bin/python scripts/eval_v21_zero_train_ablation.py \
+  --ckpt-dir checkpoints/scry_v2_4b_seed_42/final \
+  --pools-dir .cache/scry/v21_eval_pools \
+  --out-json results/v21_phase1/zero_train_m0_m9_4b.json --device cuda:0
+
+# 3. Progressive 1-4-hop continuation from the Scry 2 checkpoints (locked r*=0.30, S*_08b=800, S*_4b=1200):
+for SEED in 42 43 44; do
+  .venv/bin/python scripts/train_scry_v21.py \
+    --start-ckpt checkpoints/scry_v2_0_8b_seed_${SEED}/final \
+    --onehop-bank .cache/scry/v21_stage1_1hop_bank.json \
+    --multihop-bank .cache/scry/v21_stage1_multihop_bank.json \
+    --eval-pools-dir .cache/scry/v21_eval_pools \
+    --out-dir checkpoints/scry_v21_08b_seed${SEED} \
+    --seed $SEED --ratio-1hop 0.30 --steps 800 --lr-head 2e-4 --lr-scale 1.0 --device cuda:0
+
+  .venv/bin/python scripts/train_scry_v21.py \
+    --start-ckpt checkpoints/scry_v2_4b_seed_${SEED}/final \
+    --onehop-bank .cache/scry/v21_stage1_1hop_bank.json \
+    --multihop-bank .cache/scry/v21_stage1_multihop_bank.json \
+    --eval-pools-dir .cache/scry/v21_eval_pools \
+    --out-dir checkpoints/scry_v21_4b_seed${SEED} \
+    --seed $SEED --ratio-1hop 0.30 --steps 1200 --lr-head 1.2e-4 --lr-scale 0.5 --device cuda:0
+done
+
+# 4. Fit joint 3-seed Scry + external calibrations on v21_cal_fit / v21_cal_val and lock a fresh V21_PRE_UNSEAL_MANIFEST.json (0 sealed hits):
+.venv/bin/python scripts/run_v21_sealed_unseal.py \
+  --calibrate-arms --ckpt-dir checkpoints \
+  --eval-pools-dir .cache/scry/v21_eval_pools \
+  --v2-closure-dir results/v2_closure \
+  --cal-out-dir results/v21_closure/calibration --device cuda:0
+
+.venv/bin/python scripts/run_v21_sealed_unseal.py \
+  --create-manifest --ckpt-dir checkpoints \
+  --cal-out-dir results/v21_closure/calibration \
+  --v2-closure-dir results/v2_closure \
+  --out-manifest results/v21_closure/V21_PRE_UNSEAL_MANIFEST.json
+
+# Verify the v2.1 pre-unseal lock and all 15 checkpoint digests on disk before unsealing:
+.venv/bin/python scripts/run_v21_sealed_unseal.py \
+  --verify-only --verify-checkpoints --ckpt-dir checkpoints \
+  --manifest results/v21_closure/V21_PRE_UNSEAL_MANIFEST.json
+
+# 5. Export Mixed W4/W8 quantized Scry 2.1 checkpoints (50/50 1-hop + MuSiQue GPTQ) and check 12-metric parity:
+.venv/bin/python scripts/export_v21_quant_w4w8.py \
+  --ckpt-dir checkpoints/scry_v21_4b_seed43/final \
+  --cal-profiles results/v21_closure/calibration/scry_v21_4b_seed43/calibration_profiles_3seed.json \
+  --onehop-bank .cache/scry/v21_stage1_1hop_bank.json \
+  --eval-pools-dir .cache/scry/v21_eval_pools \
+  --out-dir checkpoints/scry_v21_4b_w4w8_compact \
+  --quant-preset gptq_w4w8_compact --group-size 128 --embed-group-size 128 --device cuda:0
+
+.venv/bin/python scripts/export_v21_quant_w4w8.py \
+  --ckpt-dir checkpoints/scry_v21_08b_seed43/final \
+  --cal-profiles results/v21_closure/calibration/scry_v21_08b_seed43/calibration_profiles_3seed.json \
+  --onehop-bank .cache/scry/v21_stage1_1hop_bank.json \
+  --eval-pools-dir .cache/scry/v21_eval_pools \
+  --out-dir checkpoints/scry_v21_08b_w4w8 \
+  --quant-preset gptq_w4w8 --group-size 32 --embed-group-size 64 --device cuda:0
+
+# 6. One-shot sealed holdout evaluation (v21_sealed_eval, N=4,702, H1..H8) and bundle packing:
+.venv/bin/python scripts/run_v21_sealed_unseal.py \
+  --live-unseal --confirm-unseal-v21-sealed --ckpt-dir checkpoints \
+  --manifest results/v21_closure/V21_PRE_UNSEAL_MANIFEST.json \
+  --out-dir results/v21_unseal --device cuda:0
+
+.venv/bin/python scripts/pack_v21_results_bundle.py \
+  --src-root . --unseal-dir results/v21_unseal \
+  --manifest results/v21_closure/V21_PRE_UNSEAL_MANIFEST.json \
+  --artifacts-dir artifacts_repro --copy-calibration --update-sha256sums
+
+# 7. Audit both Scry 2 and Scry 2.1 reproduced bundles and seal receipts end to end:
 SCRY_ARTIFACTS_DIR=artifacts_repro .venv/bin/python reproduce.py --cpu
 ```
 
@@ -226,7 +313,7 @@ cd paper
 make tables          # Regenerate paper/tables/*.tex from bundled artifacts/
 make figures         # Regenerate paper/figures/*.{pdf,png} from bundled artifacts/
 make pdf             # Compile paper/main.pdf (requires latexmk, pdflatex+bibtex, or tectonic)
-make release-assets VERSION=v2.0.0-preprint
+make release-assets VERSION=v0.2.1
 
 # Or regenerate tables, figures, and PDF from a freshly packed reproduction bundle:
 make pdf ARTIFACTS_DIR=../artifacts_repro

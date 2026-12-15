@@ -48,6 +48,7 @@ from scry.models.tokens import (
 
 
 VALID_BRIDGE_ANCHOR_MODES: Tuple[str, ...] = ("dynamic", "top4")
+VALID_CALIBRATION_PROFILES: Tuple[str, ...] = ("auto", "default", "mixed_1hop", "single_hop")
 
 
 def _is_offline_env() -> bool:
@@ -198,9 +199,58 @@ class ScryModel(nn.Module):
         # Optional compiled / CUDAGraph-bucketed inference cores keyed strictly by batch size
         # (`bs=1` fast mode vs `bs=2` --bidir-ensemble order-invariant mode) to avoid CUDAGraph collisions.
         self.bidir_ensemble: bool = False
+        self.calibration_profiles: Optional[Dict[str, Any]] = None
         self._compiled_cores: Dict[int, Any] = {}
         self._compile_buckets: Tuple[int, ...] = self.DEFAULT_COMPILE_BUCKETS
         self._compile_mode: Optional[str] = None
+
+    @staticmethod
+    def _load_calibration_profiles_json(ckpt_dir: Path) -> Optional[Dict[str, Any]]:
+        cp_path = Path(ckpt_dir) / "calibration_profiles.json"
+        if not cp_path.is_file():
+            return None
+        return json.loads(cp_path.read_text(encoding="utf-8"))
+
+    def resolve_calibration_profile(self, calibration_profile: str = "default") -> Dict[str, Any]:
+        """Resolve non-mutating runtime calibration overrides across Heads 1A, 1B, and 2."""
+        req = str(calibration_profile)
+        if req not in VALID_CALIBRATION_PROFILES:
+            raise ValueError(
+                f"Unknown calibration_profile={req!r}; expected one of {VALID_CALIBRATION_PROFILES}"
+            )
+        profiles = self.calibration_profiles or {}
+        eff = "mixed_1hop" if (req == "auto" and "mixed_1hop" in profiles) else ("default" if req == "auto" else req)
+        entry = profiles.get(eff) if isinstance(profiles.get(eff), dict) else None
+        if eff == "default" or entry is None:
+            return {
+                "profile": eff,
+                "set_temperature": None,
+                "set_card_bias": None,
+                "set_decode_utility": "bayes_f1",
+                "tau_sel": None,
+                "min_dynamic_k": int(self.config.min_dynamic_k),
+                "max_dynamic_k": int(self.config.max_dynamic_k),
+                "suff_temperature": None,
+                "suff_bias": None,
+                "tau_stop": None,
+            }
+        t_set = entry.get("set_temperature", entry.get("t_set"))
+        cb = entry.get("set_card_bias")
+        tau_sel = entry.get("tau_f1_1_4", entry.get("tau_sel"))
+        return {
+            "profile": eff,
+            "set_temperature": float(t_set) if t_set is not None else None,
+            "set_card_bias": [float(x) for x in cb] if cb is not None else None,
+            "set_decode_utility": str(entry.get("set_decode_utility") or "bayes_f1"),
+            "tau_sel": float(tau_sel) if tau_sel is not None else None,
+            "min_dynamic_k": int(entry.get("min_dynamic_k", self.config.min_dynamic_k)),
+            "max_dynamic_k": int(entry.get("max_dynamic_k", self.config.max_dynamic_k)),
+            "suff_temperature": (
+                float(entry["suff_temperature"]) if entry.get("suff_temperature") is not None else None
+            ),
+            "suff_bias": float(entry["suff_bias"]) if entry.get("suff_bias") is not None else None,
+            "tau_stop": float(entry["tau_stop"]) if entry.get("tau_stop") is not None else None,
+        }
 
     @property
     def _compiled_core(self) -> Optional[Any]:
@@ -726,6 +776,7 @@ class ScryModel(nn.Module):
         cand_bi_use_flex: Optional[bool] = None,
         decode_spans: bool = True,
         bridge_anchor_mode: Optional[str] = None,
+        calibration_profile: str = "default",
     ) -> Dict[str, Any]:
         """Single zero-decode prefill controller API matching `scry/eval/` contract.
 
@@ -749,6 +800,7 @@ class ScryModel(nn.Module):
                 return_set_logits=return_set_logits,
                 decode_spans=decode_spans,
                 bridge_anchor_mode=bridge_anchor_mode,
+                calibration_profile=calibration_profile,
             )
         finally:
             self.config.cand_bi_use_flex = prev_flex
@@ -817,7 +869,9 @@ class ScryModel(nn.Module):
         return_set_logits: bool = False,
         decode_spans: bool = True,
         bridge_anchor_mode: Optional[str] = None,
+        calibration_profile: str = "default",
     ) -> Dict[str, Any]:
+        cal = self.resolve_calibration_profile(calibration_profile)
         eff_anchor_mode = (
             self.config.bridge_anchor_mode if bridge_anchor_mode is None else str(bridge_anchor_mode)
         )
@@ -1013,16 +1067,37 @@ class ScryModel(nn.Module):
             p_suff = float(head_out.suff_probs[0].detach().cpu().item())
             suff_logit = float(head_out.suff_logits[0].detach().cpu().item())
 
-        tau_sel = float(self.heads.tau_sel.detach().cpu().item())
-        tau_stop = float(self.heads.tau_stop.detach().cpu().item())
+        tau_sel = (
+            float(cal["tau_sel"])
+            if cal["tau_sel"] is not None
+            else float(self.heads.tau_sel.detach().cpu().item())
+        )
+        tau_stop = (
+            float(cal["tau_stop"])
+            if cal["tau_stop"] is not None
+            else float(self.heads.tau_stop.detach().cpu().item())
+        )
+        if cal["suff_temperature"] is not None or cal["suff_bias"] is not None:
+            st = (
+                float(cal["suff_temperature"])
+                if cal["suff_temperature"] is not None
+                else float(self.heads.suff_temperature.detach().cpu().item())
+            )
+            sb = (
+                float(cal["suff_bias"])
+                if cal["suff_bias"] is not None
+                else float(self.heads.suff_bias.detach().cpu().item())
+            )
+            z_s = max(-60.0, min(60.0, (suff_logit + sb) / max(st, 1e-6)))
+            p_suff = float(1.0 / (1.0 + np.exp(-z_s)))
         stop_search = bool(p_suff >= tau_stop)
 
         selected_dynamic = select_dynamic_k(
             scores=scores,
             probs=probs,
             tau_sel=tau_sel,
-            min_k=self.config.min_dynamic_k,
-            max_k=self.config.max_dynamic_k,
+            min_k=int(cal["min_dynamic_k"]),
+            max_k=int(cal["max_dynamic_k"]),
         )
 
         out_dict: Dict[str, Any] = {
@@ -1032,6 +1107,7 @@ class ScryModel(nn.Module):
             "p_sufficient": p_suff,
             "suff_logit": suff_logit,
             "stop_search": stop_search,
+            "calibration_profile": cal["profile"],
             "bridge_terms": [],
             "spans": [],
             "latency_ms": float(latency_ms),
@@ -1100,7 +1176,9 @@ class ScryModel(nn.Module):
             out_dict["per_cand_token_scores"] = all_cand_token_scores
 
         if self.set_head is not None and set_out is not None:
-            self._attach_set_outputs(out_dict, set_out, row=0, return_set_logits=return_set_logits)
+            self._attach_set_outputs(
+                out_dict, set_out, row=0, return_set_logits=return_set_logits, cal_profile=cal
+            )
         return out_dict
 
     def _decode_head3_anchors(
@@ -1174,9 +1252,20 @@ class ScryModel(nn.Module):
         set_out: SetHeadOutputs,
         row: int,
         return_set_logits: bool = False,
+        cal_profile: Optional[Dict[str, Any]] = None,
     ) -> None:
         assert self.set_head is not None
-        dec = self.set_head.decode(set_out, row=row)
+        cal = cal_profile or {}
+        eff_util = str(cal.get("set_decode_utility") or "bayes_f1")
+        t_ovr = cal.get("set_temperature")
+        cb_ovr = cal.get("set_card_bias")
+        dec = self.set_head.decode(
+            set_out,
+            row=row,
+            utility=eff_util,
+            temperature_override=t_ovr,
+            card_bias_override=cb_ovr,
+        )
         out_dict.update(dec)
         out_dict["raw_subset_logits_162"] = [
             float(x) for x in set_out.raw_subset_logits[row].detach().float().cpu().tolist()
@@ -1188,10 +1277,14 @@ class ScryModel(nn.Module):
         out_dict["count_logits"] = [
             float(x) for x in set_out.count_logits[row].detach().float().cpu().tolist()
         ]
-        out_dict["set_temperature"] = float(self.set_head.set_temperature.detach().cpu().item())
-        out_dict["set_card_bias"] = [
-            float(x) for x in self.set_head.set_card_bias.detach().float().cpu().tolist()
-        ]
+        out_dict["set_temperature"] = (
+            float(t_ovr) if t_ovr is not None else float(self.set_head.set_temperature.detach().cpu().item())
+        )
+        out_dict["set_card_bias"] = (
+            [float(x) for x in cb_ovr]
+            if cb_ovr is not None
+            else [float(x) for x in self.set_head.set_card_bias.detach().float().cpu().tolist()]
+        )
         if return_set_logits:
             out_dict["set_raw_subset_logits"] = set_out.raw_subset_logits[row].detach().cpu()
             out_dict["set_subset_logits"] = set_out.subset_logits[row].detach().cpu()
@@ -1214,6 +1307,7 @@ class ScryModel(nn.Module):
         return_set_logits: bool = False,
         bridge_anchor_mode: Optional[str] = None,
         bidir_ensemble: Optional[bool] = None,
+        calibration_profile: str = "default",
     ) -> List[Dict[str, Any]]:
         """Length-sorted batched inference across multiple pools (`B = batch_size`, scattered back in caller order).
 
@@ -1222,6 +1316,7 @@ class ScryModel(nn.Module):
         (float32 bit-exact, <=0.3 pp BF16 batch variance). When `bidir_ensemble` (or `self.bidir_ensemble`) is
         enabled, runs paired forward+reversed inference for each pool.
         """
+        cal = self.resolve_calibration_profile(calibration_profile)
         eff_anchor_mode = (
             self.config.bridge_anchor_mode if bridge_anchor_mode is None else str(bridge_anchor_mode)
         )
@@ -1250,6 +1345,7 @@ class ScryModel(nn.Module):
                     cand_bi_use_flex=cand_bi_use_flex,
                     decode_spans=decode_spans,
                     bridge_anchor_mode=eff_anchor_mode,
+                    calibration_profile=calibration_profile,
                 )
                 for q, cands in zip(questions, candidates_list)
             ]
@@ -1276,8 +1372,16 @@ class ScryModel(nn.Module):
             # Sort non-empty items by packed sequence length to minimize right-padding within each chunk.
             order = sorted(non_empty_indices, key=lambda i: (len(packed_by_orig[i].input_ids), i))
             bs = max(1, int(batch_size))
-            tau_sel = float(self.heads.tau_sel.detach().cpu().item())
-            tau_stop = float(self.heads.tau_stop.detach().cpu().item())
+            tau_sel = (
+                float(cal["tau_sel"])
+                if cal["tau_sel"] is not None
+                else float(self.heads.tau_sel.detach().cpu().item())
+            )
+            tau_stop = (
+                float(cal["tau_stop"])
+                if cal["tau_stop"] is not None
+                else float(self.heads.tau_stop.detach().cpu().item())
+            )
 
             for st in range(0, len(order), bs):
                 chunk_idx = order[st : st + bs]
@@ -1356,12 +1460,25 @@ class ScryModel(nn.Module):
                     probs = [float(x) for x in member_probs_cpu[row_b, :k_i].tolist()]
                     p_suff = float(suff_probs_cpu[row_b].item())
                     suff_logit = float(suff_logits_cpu[row_b].item())
+                    if cal["suff_temperature"] is not None or cal["suff_bias"] is not None:
+                        st = (
+                            float(cal["suff_temperature"])
+                            if cal["suff_temperature"] is not None
+                            else float(self.heads.suff_temperature.detach().cpu().item())
+                        )
+                        sb = (
+                            float(cal["suff_bias"])
+                            if cal["suff_bias"] is not None
+                            else float(self.heads.suff_bias.detach().cpu().item())
+                        )
+                        z_s = max(-60.0, min(60.0, (suff_logit + sb) / max(st, 1e-6)))
+                        p_suff = float(1.0 / (1.0 + np.exp(-z_s)))
                     selected_dynamic = select_dynamic_k(
                         scores=scores,
                         probs=probs,
                         tau_sel=tau_sel,
-                        min_k=self.config.min_dynamic_k,
-                        max_k=self.config.max_dynamic_k,
+                        min_k=int(cal["min_dynamic_k"]),
+                        max_k=int(cal["max_dynamic_k"]),
                     )
                     out_dict: Dict[str, Any] = {
                         "scores": scores,
@@ -1370,6 +1487,7 @@ class ScryModel(nn.Module):
                         "p_sufficient": p_suff,
                         "suff_logit": suff_logit,
                         "stop_search": bool(p_suff >= tau_stop),
+                        "calibration_profile": cal["profile"],
                         "bridge_terms": [],
                         "spans": [],
                         "latency_ms": float(per_item_ms),
@@ -1412,7 +1530,11 @@ class ScryModel(nn.Module):
 
                     if self.set_head is not None and set_out is not None:
                         self._attach_set_outputs(
-                            out_dict, set_out, row=row_b, return_set_logits=return_set_logits
+                            out_dict,
+                            set_out,
+                            row=row_b,
+                            return_set_logits=return_set_logits,
+                            cal_profile=cal,
                         )
                     results[orig_i] = out_dict
 
@@ -1501,6 +1623,7 @@ class ScryModel(nn.Module):
             model.rank_emb.load_state_dict(
                 torch.load(rank_emb_p, map_location="cpu", weights_only=True), strict=True
             )
+        model.calibration_profiles = cls._load_calibration_profiles_json(cdir)
         if device is not None:
             model = model.to(device)
         return model

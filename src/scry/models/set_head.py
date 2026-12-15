@@ -77,13 +77,16 @@ class SubsetTables(nn.Module):
                     pair_memb[s_idx, p_idx] = 1.0
         card = memb.sum(dim=1).long()
 
+        f1_mat = _f_beta_matrix(memb, 1.0)
+        u14_mat = 0.25 * torch.eye(n_sub, dtype=torch.float32) + 0.75 * f1_mat
         self.register_buffer("memb", memb, persistent=False)  # [S, m]
         self.register_buffer("pair_memb", pair_memb, persistent=False)  # [S, P]
         self.register_buffer("card", card, persistent=False)  # [S]
         self.register_buffer("pair_i", torch.tensor([p[0] for p in pairs], dtype=torch.long), persistent=False)
         self.register_buffer("pair_j", torch.tensor([p[1] for p in pairs], dtype=torch.long), persistent=False)
-        self.register_buffer("f1_matrix", _f_beta_matrix(memb, 1.0), persistent=False)  # [S_pred, S_true]
+        self.register_buffer("f1_matrix", f1_mat, persistent=False)  # [S_pred, S_true]
         self.register_buffer("f2_matrix", _f_beta_matrix(memb, 2.0), persistent=False)  # [S_pred, S_true]
+        self.register_buffer("u14_matrix", u14_mat, persistent=False)  # [S_pred, S_true]
 
     @property
     def n_subsets(self) -> int:
@@ -453,15 +456,46 @@ class LinkSetHead(nn.Module):
     # Zero-tau_sel decoding
     # ------------------------------------------------------------------
     @torch.no_grad()
-    def decode(self, out: SetHeadOutputs, row: int = 0) -> Dict[str, Any]:
-        """Decode `S_|Y+|` (k=1..4), `S_F1`, `S_F2`, and the Head-1C prefix for one batch row."""
+    def decode(
+        self,
+        out: SetHeadOutputs,
+        row: int = 0,
+        *,
+        utility: str = "bayes_f1",
+        temperature_override: Optional[float] = None,
+        card_bias_override: Optional[Sequence[float]] = None,
+    ) -> Dict[str, Any]:
+        """Decode `S_|Y+|` (k=1..4), `S_F1` (or `U_{1/4}`), `S_F2`, and Head-1C prefix for one batch row."""
+        if temperature_override is None and card_bias_override is None:
+            lp = out.log_probs[row]
+        else:
+            raw_lg = out.raw_subset_logits[row].float()
+            valid = out.subset_valid[row]
+            cb_vals = (
+                list(card_bias_override)
+                if card_bias_override is not None
+                else self.set_card_bias.detach().float().cpu().tolist()
+            )
+            cb = torch.tensor(cb_vals, dtype=torch.float32, device=raw_lg.device)
+            card_idx = (self.tables.card.to(raw_lg.device) - 1).clamp(min=0, max=self.max_size - 1)
+            adj = torch.where(valid, raw_lg + cb[card_idx], torch.full_like(raw_lg, _NEG))
+            temp = max(
+                float(
+                    temperature_override
+                    if temperature_override is not None
+                    else self.set_temperature.detach().cpu().item()
+                ),
+                1e-3,
+            )
+            lp = torch.log_softmax(adj / temp, dim=-1)
         return decode_from_log_probs(
-            log_probs=out.log_probs[row],
+            log_probs=lp,
             subset_valid=out.subset_valid[row],
             pi=out.pi[row],
             slot_valid=out.slot_valid[row],
             count_logits=out.count_logits[row],
             tables=self.tables,
+            utility=utility,
         )
 
 
@@ -474,8 +508,12 @@ def decode_from_log_probs(
     count_logits: Optional[torch.Tensor],
     tables: SubsetTables,
     top_n_subsets: int = 5,
+    utility: str = "bayes_f1",
 ) -> Dict[str, Any]:
-    """Shared Bayes decoder over the `162` subsets (pool candidate indices returned in subset order)."""
+    """Shared Bayes decoder over the `162` subsets supporting `"bayes_f1"` and `"u_1_4"`."""
+    eff_utility = str(utility)
+    if eff_utility not in ("bayes_f1", "u_1_4"):
+        raise ValueError(f"Unknown set decode utility={eff_utility!r}; expected 'bayes_f1' or 'u_1_4'")
     t_dev = tables.card.device
     log_probs = log_probs.to(device=t_dev)
     subset_valid = subset_valid.to(device=t_dev)
@@ -498,6 +536,7 @@ def decode_from_log_probs(
             "set_selected_f2": [],
             "set_selected_map": [],
             "set_expected_f1_best": 0.0,
+            "set_decode_utility": eff_utility,
             "set_top_subsets": [],
             "count_pred": count_pred_empty,
             "count_selected": [],
@@ -516,7 +555,8 @@ def decode_from_log_probs(
             s_best = int(torch.argmax(lp.masked_fill(~mask_k, float("-inf"))).item())
             by_k[k] = _to_cands(s_best)
 
-    exp_f1 = probs @ tables.f1_matrix.t()  # E_{S'~P}[F1(S, S')]
+    util_mat = tables.u14_matrix if eff_utility == "u_1_4" else tables.f1_matrix
+    exp_f1 = probs @ util_mat.t()  # E_{S'~P}[U(S, S')]
     exp_f2 = probs @ tables.f2_matrix.t()  # E_{S'~P}[F2(S_pred=S, S_true=S')]
     exp_f1 = exp_f1.masked_fill(~subset_valid, float("-inf"))
     exp_f2 = exp_f2.masked_fill(~subset_valid, float("-inf"))
@@ -543,6 +583,7 @@ def decode_from_log_probs(
         "set_selected_f2": _to_cands(s_f2),
         "set_selected_map": _to_cands(s_map),
         "set_expected_f1_best": float(exp_f1[s_f1].item()),
+        "set_decode_utility": eff_utility,
         "set_top_subsets": top_subsets,
         "count_pred": count_pred,
         "count_selected": count_sel,

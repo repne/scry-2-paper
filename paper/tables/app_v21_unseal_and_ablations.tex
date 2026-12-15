@@ -1,0 +1,57 @@
+\begin{table}[ht]
+\centering
+\caption{\textbf{One-shot confirmatory results for all eight Phase-2 Scry~2.1 hypotheses (H1--H8; H8 split into criteria H8a/H8b) locked in \texttt{V21\_\allowbreak PRE\_\allowbreak UNSEAL\_\allowbreak MANIFEST.json} (\texttt{9fc1a421...}) on \texttt{v21\_\allowbreak sealed\_\allowbreak eval} ($N{=}4{,}702$).} Abbreviations: NI = non-inferiority margin (pp), CR = Chain Recall, MH = multi-hop. All tests use two-sided $95\%$ paired bootstrap CIs ($B{=}10{,}000$, \texttt{seed=20261211}) over $3$-seed per-item means (single runs for external comparators); under the \emph{All-8-Must-Pass} primary rule, $7/8$ pass (H2 fails non-inferiority against \texttt{jina-v3.5} on MS MARCO-sealed). Indented italic sub-rows show auxiliary comparators (\textit{Aux}) outside the locked primary rule and gold-document overlap-excluded sensitivity analyses (\textit{Robust}).}
+\label{tab:app_v21_hypotheses}
+\scriptsize
+\renewcommand{\arraystretch}{0.90}
+\setlength{\tabcolsep}{1.5pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lllllc}
+\toprule
+ID & Endpoint \& Criterion & \texttt{Scry2.1-4B} & Comparator(s) & $\Delta$ [95\% CI] (pp) & Verdict \\
+\midrule
+H1 & NQ-sealed ($1{,}000$, NI $\le 2.5$) & 63.4\% & \texttt{Qwen3-Rerank-4B} 59.4\% & $+4.0$ $[+2.8, +5.3]$ & \textbf{PASS} \\
+ & \quad vs.\ \texttt{jina-v3.5} & 63.4\% & \texttt{jina-v3.5} 62.4\% & $+1.0$ $[-0.1, +2.0]$ & \textbf{PASS} \\
+\textit{H1 (ov)} & \textit{NQ disjoint ($951$)} & \textit{63.3\%} & \textit{\texttt{jina-v3.5} 62.2\%} & \textit{$+1.06$ $[+0.05, +2.10]$} & \textit{Robust} \\
+H2 & MARCO-sealed ($1{,}000$, NI $\le 3.0$) & 37.8\% & \texttt{Qwen3-Rerank-4B} 38.8\% & $-1.0$ $[-2.4, +0.4]$ & \textbf{PASS} \\
+ & \quad vs.\ \texttt{jina-v3.5} & 37.8\% & \texttt{jina-v3.5} 40.3\% & $-2.5$ $[-3.8, -1.2]$ & \textbf{FAIL} \\
+H3 & 0-shot FiQA+SCI ($1{,}648$, NI $\le 3.0$) & 30.4\% & \texttt{Qwen3-Rerank-4B} 32.6\% & $-2.2$ $[-2.8, -1.6]$ & \textbf{PASS} \\
+ & \quad\textit{aux comparator} & \textit{30.4\%} & \textit{\texttt{jina-v3.5} 31.7\%} & \textit{$-1.4$ $[-2.1, -0.7]$} & \textit{Aux} \\
+H4 & Mixed ($2{,}006$, $U_{1/4}$ vs.\ \texttt{CountHead}) & 74.3\% & \texttt{CountHead} 69.6\% & $+4.6$ $[+3.7, +5.6]$ & \textbf{PASS} \\
+H5 & Mixed vs.\ \texttt{Qwen3-Rerank-4B} ($2{,}006$) & 74.3\% & \texttt{Qwen3-Rerank-4B} 26.5\% & $+47.8$ $[+45.2, +50.3]$ & \textbf{PASS} \\
+H6 & Mixed vs.\ \texttt{jina}/\texttt{QR}/\texttt{Scry-4B} & 74.3\% & \texttt{jina} 30.5\% / \texttt{QR} 37.4\% / \texttt{Scry-4B} 51.0\% & $+23.3$ $[+21.5, +25.1]$ (min) & \textbf{PASS} \\
+H7 & Head~2 Bal-Acc ($1{,}660$) & 79.7\% & \texttt{jina} 57.6\% / \texttt{Qwen3-Rerank-4B} 50.0\% & $+22.1$ $[+19.6, +24.6]$ (min) & \textbf{PASS} \\
+ & \quad\textit{aux comparator} & \textit{79.7\%} & \textit{\texttt{QRRanker-4B} 52.5\%} & \textit{$+27.2$ $[+24.5, +29.9]$} & \textit{Aux} \\
+H8a & MH ($1{,}000$, $F_2$ CR, NI $\le 1.5$) & 96.3\% & \texttt{Scry2-4B} 95.9\% & $+0.4$ $[-0.4, +1.2]$ & \textbf{PASS} \\
+ & \quad\textit{aux $k{=}|Y^+|$ recall} & \textit{95.9\%} & \textit{\texttt{Scry2-4B} 95.0\%} & \textit{$+0.9$ $[+0.2, +1.6]$} & \textit{Aux} \\
+H8b & MH ($1{,}000$, $U_{1/4}$ ExSet, NI $\le 2.5$) & 91.9\% & \texttt{Scry2-4B} 83.7\% & $+8.1$ $[+6.6, +9.7]$ & \textbf{PASS} \\
+\textit{H8b (ov)} & \textit{MH disjoint ($896$, $U_{1/4}$ ExSet)} & \textit{91.5\%} & \textit{\texttt{Scry2-4B} 83.9\%} & \textit{$+7.7$ $[+6.1, +9.3]$} & \textit{Robust} \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{\textbf{Full 12-metric Mixed W4/W8 Cholesky-GPTQ parity (Seed 43, $50/50$ 1-hop + MuSiQue calibration).} \texttt{Scry2.1-4B-W4W8} ($g{=}128$, $2.48$\,GiB VRAM, $3.26\times$ disk compression) passes the $\le 0.50\pp$ parity gate across all 12 metrics (max drop $0.50\pp$ exact on 2Wiki-VarCard ExSet; MuSiQue ExSet unrounded $\Delta$ is $-0.497\pp$, rounding to $-0.50\pp$); \texttt{Scry2.1-0.8B-W4W8} ($g{=}32$, $0.50$\,GiB VRAM) reaches $0.80\pp$ max drop on 2Wiki-VarCard while improving 1-hop and sufficiency metrics.}
+\label{tab:app_v21_dev_and_ablation}
+\footnotesize
+\renewcommand{\arraystretch}{0.88}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccccc}
+\toprule
+Dev Metric (\%) & \texttt{4B} BF16 & \texttt{4B} W4/W8 & $\Delta$ (pp) & \texttt{0.8B} BF16 & \texttt{0.8B} W4/W8 & $\Delta$ (pp) \\
+\midrule
+NQ-dev $d{=}50$ nDCG@10 & 60.68 & 60.62 & $-0.06$ & 57.28 & 57.36 & $+0.08$ \\
+MS MARCO-dev $d{=}50$ nDCG@10 & 34.94 & 34.80 & $-0.14$ & 35.07 & 35.24 & $+0.17$ \\
+SciFact-dev $d{=}50$ nDCG@10 & 76.49 & 76.19 & $-0.30$ & 73.27 & 73.32 & $+0.05$ \\
+Mixed-1h-4h-dev $d{=}20$ $U_{1/4}$ Set-EM & 67.15 & 67.00 & $-0.15$ & 60.50 & 60.90 & $+0.40$ \\
+Mixed-1h-4h-dev $d{=}20$ $U_{1/4}$ Unified F1 & 73.17 & 73.23 & $+0.06$ & 69.19 & 69.21 & $+0.02$ \\
+Head 2 Verified Bal-Acc ($d{=}20$) & 74.33 & 74.80 & $+0.47$ & 68.93 & 69.67 & $+0.73$ \\
+MuSiQue-eval $d{=}20$ $k{=}|Y^+|$ & 81.14 & 81.14 & $+0.00$ & 72.21 & 72.54 & $+0.33$ \\
+MuSiQue-eval $d{=}20$ $U_{1/4}$ ExSet & 75.35 & 74.86 & $-0.50$ & 64.27 & 63.52 & $-0.74$ \\
+MuSiQue-eval $d{=}20$ Bayes-$F_2$ CR & 85.69 & 85.36 & $-0.33$ & 78.83 & 78.50 & $-0.33$ \\
+2Wiki-VarCard $d{=}20$ $k{=}|Y^+|$ & 98.80 & 98.70 & $-0.10$ & 98.50 & 98.60 & $+0.10$ \\
+2Wiki-VarCard $d{=}20$ $U_{1/4}$ ExSet & 96.90 & 96.40 & $-0.50$ & 92.00 & 91.20 & $-0.80$ \\
+2Wiki-VarCard $d{=}20$ Bayes-$F_2$ CR & 99.10 & 98.90 & $-0.20$ & 97.30 & 97.10 & $-0.20$ \\
+\bottomrule
+\end{tabular*}
+\end{table}

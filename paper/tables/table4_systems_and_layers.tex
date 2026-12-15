@@ -1,0 +1,42 @@
+\begin{table}[t]
+\centering
+\caption{\textbf{End-to-end single-query latency ahead of \texttt{Qwen4-35B-A3B} and \texttt{Scry2-4B} layer-truncation probe.} \textbf{Panel A:} Stratified $N{=}200$ solo single-query timings at $600\,\text{W}$ (E2E Med is the median of per-item solo BF16 router plus solo reader times; leaf-Flex denotes leaf-compiled \texttt{FlexAttention}); bold marks column best per pool depth. \textbf{Panel B:} Held-out accuracy of Seed-42 \texttt{Scry2-4B} truncated to $24$ or $28$ layers (FA: Full-Attention; GDN: Gated DeltaNet; no backbone retraining; \texttt{LinkSetHead} bypassed) paired with $N{=}50$ MuSiQue-tune sweep timings.}
+\label{tab:systems_layers}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llccccc}
+\toprule
+\multicolumn{7}{l}{\textbf{Panel A: Single-Query End-to-End Latency Ahead of \texttt{Qwen4-35B-A3B} MoE ($600\,\text{W}$ Solo)}} \\
+\midrule
+Pool & Arm & Prompt Toks & Router Med (ms) & Reader Med (ms) & E2E Med (P90, ms) & E2E Speedup \\
+\midrule
+$d{=}50$ & \texttt{stuff\_top50} (no routing) & 6471 & 0.0 & 1076.9 & 1076.9 (1461) & 1.00$\times$ \\
+$d{=}50$ & \texttt{Scry2-0.8B} (24L, leaf-Flex) & 586 & \textbf{64.5} & 389.3 & \textbf{449.5 (735)} & \textbf{2.40$\times$} \\
+$d{=}50$ & \texttt{Scry2-4B} (32L, leaf-Flex) & \textbf{561} & 227.8 & \textbf{353.0} & 613.7 (903) & 1.75$\times$ \\
+$d{=}50$ & \texttt{Ensemble-0.8B} ($K_{\text{ens}}{=}4$) & 593 & 261.4 & 395.7 & 665.2 (932) & 1.62$\times$ \\
+$d{=}50$ & \texttt{QRRanker-4B} (25L, SDPA) & 707 & 166.4 & 397.1 & 561.9 (864) & 1.92$\times$ \\
+\midrule
+$d{=}100$ & \texttt{stuff\_top100} (no routing) & 12702 & 0.0 & 2128.4 & 2128.4 (2772) & 1.00$\times$ \\
+$d{=}100$ & \texttt{Scry2-0.8B} (24L, leaf-Flex) & 606 & \textbf{161.9} & 392.5 & \textbf{557.5 (863)} & \textbf{3.82$\times$} \\
+$d{=}100$ & \texttt{Scry2-4B} (32L, leaf-Flex) & \textbf{579} & 565.3 & \textbf{353.4} & 936.6 (1252) & 2.27$\times$ \\
+$d{=}100$ & \texttt{Ensemble-0.8B} ($K_{\text{ens}}{=}4$) & 595 & 657.3 & 390.9 & 1047.3 (1406) & 2.03$\times$ \\
+$d{=}100$ & \texttt{QRRanker-4B} (25L, SDPA) & 721 & 411.9 & 399.6 & 792.2 (1101) & 2.69$\times$ \\
+\bottomrule
+\end{tabular*}
+
+\vspace{5pt}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lccccc}
+\toprule
+\multicolumn{6}{l}{\textbf{Panel B: \texttt{Scry2-4B} Layer-Truncation Probe ($N{=}50$ MuSiQue Sweep Timings)}} \\
+\midrule
+Checkpoint Variant & Memory & Sweep $d{=}20 / 50 / 100$ & MSQ $d{=}20$ $k{=}|Y^+|$ & MSQ $d{=}50$ & VarCard $d{=}20$ \\
+ & (GiB) & Solo Latency (ms) & All / 3--4h & 3--4h $k{=}|Y^+|$ & $k{=}|Y^+|$ / $\tau_{f1}$ Ex \\
+\midrule
+\texttt{QRRanker-4B} (25L FA) & 7.6 BF16 & \textbf{57.3} / 166.4 / 411.2 & 60.4 / 49.4 & 26.6 & 76.8 / 48.0 \\
+\texttt{Scry2-4B-24L} (6 FA, 18 GDN) & \textbf{5.9} BF16 & 60.6 / \textbf{162.5} / \textbf{398.7} & 81.2 / 77.0 & 66.6 & 97.9 / 66.7 \\
+\texttt{Scry2-4B-28L} (7 FA, 21 GDN) & 6.9 BF16 & 69.9 / 187.9 / 462.5 & 81.1 / 77.4 & \textbf{67.2} & \textbf{98.0} / 73.0 \\
+\texttt{Scry2-4B-32L} (8 FA, 24 GDN) & 7.85 BF16 & 79.9 / 213.7 / 525.7 & \textbf{82.0 / 77.7} & 66.9 & 97.7 / \textbf{88.1} \\
+\bottomrule
+\end{tabular*}
+\end{table}

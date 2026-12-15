@@ -1,13 +1,13 @@
 [build-system]
-requires = ["setuptools>=68.0", "wheel"]
+requires = ["setuptools>=77.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "scry"
-version = "0.2.0"
-description = "Scry 2: Zero-Decode Subset Routing for Multi-Hop Retrieval (Paper and Reproduction Package)"
+version = "0.2.1"
+description = "Scry 2: Zero-Decode Subset Routing for Single- and Multi-Hop Retrieval (Paper and Reproduction Package)"
 readme = "README.md"
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
 authors = [{ name = "Antonio Fiumano", email = "antof@outlook.com" }]
 requires-python = ">=3.11"
 keywords = [

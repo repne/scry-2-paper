@@ -1225,6 +1225,7 @@ def load_quantized_scry_checkpoint(
         model.rank_emb.load_state_dict(
             torch.load(rank_emb_p, map_location="cpu", weights_only=True), strict=True
         )
+    model.calibration_profiles = ScryModel._load_calibration_profiles_json(cdir)
     if device is not None:
         model = model.to(torch.device(target_dev))
     model.eval()

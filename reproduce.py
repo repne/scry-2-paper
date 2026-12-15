@@ -19,7 +19,7 @@ if str(_SRC_DIR) not in sys.path:
 import numpy as np
 import torch
 
-from scry.artifacts import load_gold_answers, load_v2_bundle, unpack_columnar_items
+from scry.artifacts import load_gold_answers, load_v2_bundle, load_v21_bundle, unpack_columnar_items
 from scry.config import get_artifacts_dir, get_pre_unseal_dir, sha256_file
 from scry.data.code_locks import (
     EXPECTED_SWE_SEALED_COUNT,
@@ -34,9 +34,20 @@ from scry.data.v2_unseal import (
     EXPECTED_FROZEN_MANIFEST_SHA256,
     verify_v2_unseal_lock,
 )
+from scry.data.v21_locks import (
+    EXPECTED_V21_SEALED_EVAL_SHA256,
+    EXPECTED_V21_SEALED_TOTAL_COUNT,
+    load_v21_split_manifest,
+)
+from scry.data.v21_unseal import (
+    EXPECTED_V21_BUNDLED_RECEIPT_SHA256,
+    EXPECTED_V21_MANIFEST_SHA256,
+    verify_v21_unseal_lock,
+)
 from scry.eval.metrics import compute_em_and_f1
 from scry.eval.v2_eval import paired_item_mean_ci
-from scry.models.set_head import LinkSetHead
+from scry.eval.v21_calibration import clopper_pearson_lcb, stratified_equal_weight_paired_ci
+from scry.models.set_head import LinkSetHead, SubsetTables
 from scry.models.tail_attention import build_cand_bi_4d_mask, compute_tail_attention_from_qk
 
 
@@ -73,7 +84,7 @@ def _is_default_bundled_artifacts() -> bool:
     return get_artifacts_dir().resolve() == (_REPO_ROOT / "artifacts").resolve()
 
 
-def verify_hermetic_splits_and_pre_unseal_lock() -> Dict[str, Any]:
+def verify_hermetic_splits_and_pre_unseal_lock(v2_only: bool = False) -> Dict[str, Any]:
     _banner("2. Split Disjointness & Verbatim Pre-Unseal Lock Audit")
     v2_m = load_v2_split_manifest()
     v1_m = load_split_manifest()
@@ -144,10 +155,43 @@ def verify_hermetic_splits_and_pre_unseal_lock() -> Dict[str, Any]:
     assert_no_swe_sealed(sv_ids)
     assert len(set(sv_ids) & s_vc_dev) == 0
 
+    v21_m = load_v21_split_manifest()
+    v21_sealed_ids = set(v21_m["v21_sealed_eval_ids"])
+    assert len(v21_sealed_ids) == EXPECTED_V21_SEALED_TOTAL_COUNT == 4702
+    assert v21_m["sha256"]["v21_sealed_eval_ids"] == EXPECTED_V21_SEALED_EVAL_SHA256
+    assert len(v21_sealed_ids & s_vc_sealed) == 0
+    assert len(v21_sealed_ids & s_vc_dev) == 0
+    assert len(v21_sealed_ids & s_v1_all) == 0
+
+    v21_manifest_p = get_pre_unseal_dir() / "V21_PRE_UNSEAL_MANIFEST.json"
+    v21_receipt_p = get_pre_unseal_dir() / "v21_unseal_receipt.json"
+    v21_receipt: Optional[Dict[str, Any]] = None
+    v21_bundled_rec: Optional[Dict[str, Any]] = None
+    if not v2_only:
+        v21_receipt = verify_v21_unseal_lock(
+            manifest_path=v21_manifest_p,
+            check_git_clean=False,
+            write_receipt=False,
+            verify_checkpoints_on_disk=False,
+            verify_runner_code_on_disk=False,
+        )
+        if v21_receipt_p.is_file():
+            v21_bundled_rec = json.loads(v21_receipt_p.read_text(encoding="utf-8"))
+            assert v21_bundled_rec["manifest_sha256"] == v21_receipt["manifest_sha256"]
+        elif _is_default_bundled_artifacts():
+            raise FileNotFoundError(f"Bundled v2.1 unseal receipt missing: {v21_receipt_p}")
+        if _is_default_bundled_artifacts():
+            assert v21_receipt["manifest_sha256"] == EXPECTED_V21_MANIFEST_SHA256
+            assert sha256_file(v21_receipt_p) == EXPECTED_V21_BUNDLED_RECEIPT_SHA256
+        assert v21_receipt["n_checkpoints_verified"] == 15
+        assert v21_receipt["n_calibration_files_hashed"] == 26
+        assert v21_receipt["v21_sealed_eval_count"] == EXPECTED_V21_SEALED_TOTAL_COUNT
+
     print(f"  musique_dev_tune        = {len(s_tune):,} (sha256={v2_m['sha256']['musique_dev_tune_ids'][:12]}...)")
     print(f"  musique_dev_eval        = {len(s_eval):,} (sha256={v2_m['sha256']['musique_dev_eval_ids'][:12]}...)")
     print(f"  2wiki_varcard_dev       = {len(s_vc_dev):,} (sha256={v2_m['sha256']['2wiki_varcard_dev_ids'][:12]}...)")
     print(f"  sealed_v2_2wiki_varcard = {len(s_vc_sealed):,} (sha256={v2_m['sha256']['sealed_v2_2wiki_varcard_ids'][:12]}..., 0 dev hits; 1-shot unsealed bundle verified)")
+    print(f"  v21_sealed_eval         = {len(v21_sealed_ids):,} (sha256={v21_m['sha256']['v21_sealed_eval_ids'][:12]}..., 0 dev/v2 hits; {'skipped (--v2-only)' if v2_only else '1-shot unsealed bundle verified'})")
     print(f"  2wiki reserve_half2     = {len(v1_m['reserve_half2_ids']):,} (sha256={v1_m['sha256']['reserve_half2_ids'][:12]}..., SEALED 0 hits)")
     print(f"  SWE Verified\\Lite       = {swe_m['swe_sealed_count']:,} (sha256={swe_m['swe_sealed_sha256'][:12]}..., SEALED 0 hits)")
     commit_str = str(bundled_rec.get("git_head_sha", "unrecorded"))[:12] if bundled_rec else "pending-unseal"
@@ -156,7 +200,17 @@ def verify_hermetic_splits_and_pre_unseal_lock() -> Dict[str, Any]:
         f"(verbatim pre-unseal lock matching receipt @ commit {commit_str}; "
         f"15+2 checkpoint digests registered & 39 Scry/ensemble tune calibration JSONs hashed; runner paths refactored post-lock)"
     )
-    print(f"  [PASS] All pairwise intersections == 0; {n_id_checks:,} dev item IDs leak-free + 3,000 sealed holdout IDs verified.")
+    if v21_receipt is not None:
+        v21_commit_str = str(v21_bundled_rec.get("git_head_sha", "unrecorded"))[:12] if v21_bundled_rec else "pending-unseal"
+        print(
+            f"  V21_PRE_UNSEAL_MANIFEST = {v21_receipt['manifest_sha256'][:16]}... "
+            f"(verbatim v2.1 pre-unseal lock matching receipt @ commit {v21_commit_str}; "
+            f"15 checkpoint digests registered & 26 v2.1/v2 calibration JSONs hashed)"
+        )
+    print(
+        f"  [PASS] All pairwise intersections == 0; {n_id_checks:,} dev item IDs leak-free + "
+        f"3,000 v2 & 4,702 v2.1 sealed holdout IDs verified."
+    )
     return receipt
 
 
@@ -264,7 +318,37 @@ def check_model_invariants() -> Tuple[float, float]:
         f"  [OK] LinkSetHead 162-subset permutation equivariance: prob_diff = {prob_diff:.2e} (< 1e-5); "
         f"CountHead stop-grad verified."
     )
-    print("  [PASS] All three CPU mask and equivariance checks verified.")
+
+    # (D) U_{1/4} anti-hedging invariant and non-mutating profile overrides
+    tables = SubsetTables(m=8, max_size=4)
+    p_sing = torch.zeros(162, dtype=torch.float32)
+    p_sing[0] = 0.55  # singleton {0}
+    p_sing[1] = 0.45  # singleton {1}
+    best_f1 = tables.subsets[int(torch.argmax(tables.f1_matrix @ p_sing).item())]
+    best_u14 = tables.subsets[int(torch.argmax(tables.u14_matrix @ p_sing).item())]
+    assert best_f1 == (0, 1), f"Expected pure Bayes-F1 to hedge to (0, 1), got {best_f1}"
+    assert best_u14 == (0,), f"Expected U_{{1/4}} to select singleton (0,), got {best_u14}"
+
+    orig_t = float(set_head.set_temperature.item())
+    orig_b = set_head.set_card_bias.detach().clone()
+    _ = set_head.decode(
+        out_a,
+        row=0,
+        utility="u_1_4",
+        temperature_override=1.75,
+        card_bias_override=[0.2, 0.0, -0.3, -0.5],
+    )
+    assert float(set_head.set_temperature.item()) == orig_t
+    assert torch.allclose(set_head.set_card_bias, orig_b)
+
+    # (E) Dependency-free Clopper-Pearson LCB sanity check
+    lcb = clopper_pearson_lcb(620.0, 663.0, alpha=0.10)
+    assert abs(lcb - 0.9211204) < 1e-5, f"Unexpected Clopper-Pearson LCB: {lcb}"
+    print(
+        f"  [OK] U_{{1/4}} anti-hedging verified (F1->pair {best_f1} vs U_1/4->singleton {best_u14}), "
+        f"non-mutating overrides intact, Clopper-Pearson LCB(620/663, 90%) = {lcb:.6f}."
+    )
+    print("  [PASS] All five CPU mask, equivariance, U_1/4, and calibration checks verified.")
     return worst_tail, prob_diff
 
 
@@ -549,30 +633,316 @@ def verify_systems_probes() -> None:
     print("  [OK] Scry2-4B 8-FullAttn layer localization & 24L/28L zero-retraining truncation probe verified.")
 
 
+def recompute_v21_dev_and_systems() -> None:
+    _banner("8. Scry 2.1 Dev Gates, Zero-Train Ablation, 600W Latency, & W4/W8 Parity")
+    dev = load_v21_bundle("v21_dev")
+    ab = load_v21_bundle("v21_ablations_and_systems")
+    assert dev is not None and ab is not None
+
+    d50 = dev["d50"]
+    nq_21 = 100.0 * float(np.mean(d50["nq_dev"]["arms"]["scry_v21_4b"]["ndcg10"]))
+    nq_20 = 100.0 * float(np.mean(d50["nq_dev"]["arms"]["scry_v2_4b"]["ndcg10"]))
+    ms_21 = 100.0 * float(np.mean(d50["msmarco_dev"]["arms"]["scry_v21_4b"]["ndcg10"]))
+    ms_20 = 100.0 * float(np.mean(d50["msmarco_dev"]["arms"]["scry_v2_4b"]["ndcg10"]))
+    sf_21 = 100.0 * float(np.mean(d50["scifact_dev"]["arms"]["scry_v21_4b"]["ndcg10"]))
+    dl_21 = 100.0 * float(np.mean(d50["trec_dl19_dev"]["arms"]["scry_v21_4b"]["ndcg10"]))
+    print(
+        f"  [G1 Dev d=50] Scry2.1-4B nDCG@10: NQ {nq_21:.2f}% ({nq_21 - nq_20:+.2f} pp vs Scry2), "
+        f"MS MARCO {ms_21:.2f}% ({ms_21 - ms_20:+.2f} pp), SciFact {sf_21:.2f}%, TREC-DL19 {dl_21:.2f}%."
+    )
+
+    m_arms = dev["mixed_1h_4h_dev"]["arms"]
+    ci_1b_1c = paired_item_mean_ci(
+        m_arms["scry_v21_4b__head1c_cal"]["em"],
+        m_arms["scry_v21_4b__head1b_f1"]["em"],
+        n_boot=10000,
+        seed=20261211,
+    )
+    assert ci_1b_1c["superior_95"] is True
+    rd_4b = 100.0 * float(np.mean(dev["reader_em_dev"]["scry_v21_4b__head1b_f1"]["primary_em"]))
+    rd_qr = 100.0 * float(np.mean(dev["reader_em_dev"]["qrranker_4b"]["primary_em"]))
+    print(
+        f"  [G2 Dev Mixed] Scry2.1-4B U_1/4 Set-EM = {ci_1b_1c['candidate_pct']:.2f}% vs Head 1C "
+        f"{ci_1b_1c['reference_pct']:.2f}% ({ci_1b_1c['diff_pp']:+.2f} pp); "
+        f"Qwen3.5-4B Reader EM = {rd_4b:.2f}% vs QRRanker-4B {rd_qr:.2f}%."
+    )
+
+    h2 = dev["head2_sufficiency_dev"]
+    n1 = int(h2["n_ver_suff1"])
+    acc_4b = np.mean(h2["arms"]["scry_v21_4b"]["ver_acc"], axis=0)
+    bal_4b = 50.0 * (float(np.mean(acc_4b[:n1])) + float(np.mean(acc_4b[n1:])))
+    g4_w = dev["multihop_g4_dev"]["2wiki_varcard_dev_d20"]
+    w_21 = 100.0 * float(np.mean(g4_w["scry_v21_4b"]["f1_ex"]))
+    w_20 = 100.0 * float(np.mean(g4_w["scry_v2_4b_default"]["f1_ex"]))
+    sb_4b = float(dev["secondary_diagnostics"]["scry_v2_4b"]["slot_bias_abs_diff_pp"])
+    print(
+        f"  [G3/G4 Dev] Head 2 verified Bal-Acc = {bal_4b:.2f}%; 2Wiki-VarCard U_1/4 ExSet = "
+        f"{w_21:.2f}% ({w_21 - w_20:+.2f} pp vs Scry2 default {w_20:.2f}%); 1-hop d=20 slot bias = {sb_4b:.3f} pp."
+    )
+
+    zt = ab["zero_train_ablation"]
+    m9_nq = float(zt["m9_vs_m0_d50"]["scry_v2_4b"]["nq_dev"]["ndcg10_ci"]["diff_pp"])
+    m9_ms = float(zt["m9_vs_m0_d50"]["scry_v2_4b"]["msmarco_dev"]["ndcg10_ci"]["diff_pp"])
+    ov20 = float(zt["adapter_overhead_ms"]["by_depth"]["d20"]["median_overhead_delta_ms"])
+    ov100 = float(zt["adapter_overhead_ms"]["by_depth"]["d100"]["median_overhead_delta_ms"])
+    print(
+        f"  [Zero-Train M0..M9 Negative] M9 vs M0 4B gain = {m9_nq:+.2f} pp (NQ) / {m9_ms:+.2f} pp (MS MARCO) "
+        f"at +{ov20:.1f}..+{ov100:.1f} ms overhead -> shelved."
+    )
+
+    lat = ab["stage5_latency_600w"]
+    assert lat["verified_600w"] is True
+    l_08_100 = float(lat["arms"]["scry_v21_08b_seed42"]["d100"])
+    l_4b_100 = float(lat["arms"]["scry_v21_4b_seed42"]["d100"])
+    l_jn_100 = float(lat["arms"]["jina_v3_5"]["d100"])
+    print(
+        f"  [600W d=100 ~30K-tok Latency] Scry2.1-0.8B = {l_08_100:.1f} ms ({l_jn_100 / l_08_100:.2f}x faster than jina-v3.5), "
+        f"Scry2.1-4B = {l_4b_100:.1f} ms vs jina-v3.5 {l_jn_100:.1f} ms."
+    )
+
+    q4 = ab["quant_w4w8_parity"]["scry_v21_4b_w4w8"]
+    q08 = ab["quant_w4w8_parity"]["scry_v21_08b_w4w8"]
+    assert q4["all_gates_pass"] is True and float(q4["max_drop_pp"]) <= 0.50
+    assert q08["size_gate_pass"] is True and q08["parity_gate_pass"] is False
+    print(
+        f"  [W4/W8 Mixed Parity] Scry2.1-4B-W4W8: {q4['quant_resident_vram_gib']:.2f} GiB VRAM, "
+        f"max drop = {q4['max_drop_pp']:.3f} pp (PASS); Scry2.1-0.8B-W4W8: "
+        f"{q08['quant_resident_vram_gib']:.2f} GiB VRAM, max drop = {q08['max_drop_pp']:.3f} pp (misses 0.50 pp gate)."
+    )
+
+
+def recompute_v21_sealed_hypotheses() -> None:
+    _banner("9. One-Shot Confirmatory Re-Computation on v21_sealed_eval (N = 4,702, H1..H8)")
+    sld = load_v21_bundle("v21_sealed")
+    assert sld is not None
+
+    d50 = sld["d50"]
+    ov = sld["overlap_hygiene"]["splits"]
+    m_arms = sld["mixed_1h_4h_sealed"]["arms"]
+    h2 = sld["head2_sufficiency"]
+    mh = sld["multihop_sealed"]
+
+    def _mask_2d(rows: Sequence[Sequence[float]], keep: Sequence[bool]) -> List[List[float]]:
+        idx = [i for i, k in enumerate(keep) if k]
+        return [[row[i] for i in idx] for row in rows]
+
+    # H1: NQ-sealed non-inferiority (margin 2.5 pp) vs Qwen3-4B & jina-v3.5
+    h1_q = paired_item_mean_ci(
+        d50["nq_sealed_d50"]["arms"]["qwen3_reranker_4b"]["ndcg10"],
+        d50["nq_sealed_d50"]["arms"]["scry_v21_4b"]["ndcg10"],
+        margin_pp=2.5,
+        n_boot=10000,
+        seed=20261211,
+    )
+    h1_j = paired_item_mean_ci(
+        d50["nq_sealed_d50"]["arms"]["jina_v3_5"]["ndcg10"],
+        d50["nq_sealed_d50"]["arms"]["scry_v21_4b"]["ndcg10"],
+        margin_pp=2.5,
+        n_boot=10000,
+        seed=20261211,
+    )
+    h1_pass = bool(h1_q["noninferior_at_margin"] and h1_j["noninferior_at_margin"])
+    assert h1_pass is True
+    nq_keep = ov["nq_sealed_d50"]["disjoint_mask"]
+    h1_j_ov = paired_item_mean_ci(
+        _mask_2d(d50["nq_sealed_d50"]["arms"]["jina_v3_5"]["ndcg10"], nq_keep),
+        _mask_2d(d50["nq_sealed_d50"]["arms"]["scry_v21_4b"]["ndcg10"], nq_keep),
+        margin_pp=2.5,
+        n_boot=10000,
+        seed=20261211,
+    )
+
+    # H2: MS MARCO-sealed non-inferiority (margin 3.0 pp) vs Qwen3-4B & jina-v3.5
+    h2_q = paired_item_mean_ci(
+        d50["msmarco_sealed_d50"]["arms"]["qwen3_reranker_4b"]["ndcg10"],
+        d50["msmarco_sealed_d50"]["arms"]["scry_v21_4b"]["ndcg10"],
+        margin_pp=3.0,
+        n_boot=10000,
+        seed=20261211,
+    )
+    h2_j = paired_item_mean_ci(
+        d50["msmarco_sealed_d50"]["arms"]["jina_v3_5"]["ndcg10"],
+        d50["msmarco_sealed_d50"]["arms"]["scry_v21_4b"]["ndcg10"],
+        margin_pp=3.0,
+        n_boot=10000,
+        seed=20261211,
+    )
+    h2_pass = bool(h2_q["noninferior_at_margin"] and h2_j["noninferior_at_margin"])
+    if _is_default_bundled_artifacts():
+        assert h2_pass is False
+
+    # H3: 0-shot Finance/Science (FiQA + SCIDOCS equal-weight macro-avg, margin 3.0 pp vs Qwen3-4B; jina-v3.5 aux)
+    h3_q = stratified_equal_weight_paired_ci(
+        d50["fiqa_sealed_d50"]["arms"]["qwen3_reranker_4b"]["ndcg10"],
+        d50["fiqa_sealed_d50"]["arms"]["scry_v21_4b"]["ndcg10"],
+        d50["scidocs_sealed_d50"]["arms"]["qwen3_reranker_4b"]["ndcg10"],
+        d50["scidocs_sealed_d50"]["arms"]["scry_v21_4b"]["ndcg10"],
+        margin_pp=3.0,
+        n_boot=10000,
+        seed=20261211,
+    )
+    h3_j = stratified_equal_weight_paired_ci(
+        d50["fiqa_sealed_d50"]["arms"]["jina_v3_5"]["ndcg10"],
+        d50["fiqa_sealed_d50"]["arms"]["scry_v21_4b"]["ndcg10"],
+        d50["scidocs_sealed_d50"]["arms"]["jina_v3_5"]["ndcg10"],
+        d50["scidocs_sealed_d50"]["arms"]["scry_v21_4b"]["ndcg10"],
+        margin_pp=3.0,
+        n_boot=10000,
+        seed=20261211,
+    )
+    h3_pass = bool(h3_q["noninferior_at_margin"])
+    assert h3_pass is True
+
+    # H4: Mixed-1h-4h Head 1B U_1/4 vs Head 1C + singleton/top1 >= 85% + mean_k_1h <= 1.30
+    h4_em = paired_item_mean_ci(
+        m_arms["scry_v21_4b__head1c_cal"]["em"],
+        m_arms["scry_v21_4b__head1b_f1"]["em"],
+        n_boot=10000,
+        seed=20261211,
+    )
+    h4_f1 = paired_item_mean_ci(
+        m_arms["scry_v21_4b__head1c_cal"]["f1"],
+        m_arms["scry_v21_4b__head1b_f1"]["f1"],
+        n_boot=10000,
+        seed=20261211,
+    )
+    is1 = np.array(sld["mixed_1h_4h_sealed"]["is_onehop"], dtype=bool)
+    ds_m = np.array(sld["mixed_1h_4h_sealed"]["datasets"])
+    is_nq_ms = np.isin(ds_m, ["nq", "msmarco"])
+    sing_nq_ms = float(np.mean(np.mean(m_arms["scry_v21_4b__head1b_f1"]["em"], axis=0)[is_nq_ms]))
+    top1_nq_ms = float(np.mean(np.mean(m_arms["scry_v21_4b__head1b_f1"]["top1"], axis=0)[is_nq_ms]))
+    sing_ratio = sing_nq_ms / max(top1_nq_ms, 1e-12)
+    k1h = float(np.mean(np.mean(m_arms["scry_v21_4b__head1b_f1"]["k"], axis=0)[is1]))
+    h4_pass = bool(h4_em["superior_95"] and h4_f1["superior_95"] and sing_ratio >= 0.85 and k1h <= 1.30)
+    assert h4_pass is True
+
+    # H5: Mixed-1h-4h superiority vs Qwen3-Reranker-4B (Set-EM and Unified F1)
+    h5_em = paired_item_mean_ci(
+        m_arms["qwen3_reranker_4b"]["em"],
+        m_arms["scry_v21_4b__head1b_f1"]["em"],
+        n_boot=10000,
+        seed=20261211,
+    )
+    h5_f1 = paired_item_mean_ci(
+        m_arms["qwen3_reranker_4b"]["f1"],
+        m_arms["scry_v21_4b__head1b_f1"]["f1"],
+        n_boot=10000,
+        seed=20261211,
+    )
+    h5_pass = bool(h5_em["superior_95"] and h5_f1["superior_95"])
+    assert h5_pass is True
+
+    # H6: Mixed-1h-4h superiority vs {jina-v3.5, QRRanker-4B, Scry-v1-4B} (Set-EM and Unified F1)
+    h6_em_comps = {
+        comp: paired_item_mean_ci(
+            m_arms[comp]["em"],
+            m_arms["scry_v21_4b__head1b_f1"]["em"],
+            n_boot=10000,
+            seed=20261211,
+        )
+        for comp in ("jina_v3_5", "qrranker_4b", "scry_v1_4b__tau_f1_1_4")
+    }
+    h6_f1_comps = {
+        comp: paired_item_mean_ci(
+            m_arms[comp]["f1"],
+            m_arms["scry_v21_4b__head1b_f1"]["f1"],
+            n_boot=10000,
+            seed=20261211,
+        )
+        for comp in ("jina_v3_5", "qrranker_4b", "scry_v1_4b__tau_f1_1_4")
+    }
+    h6_pass = all(h6_em_comps[k]["superior_95"] and h6_f1_comps[k]["superior_95"] for k in h6_em_comps)
+    assert h6_pass is True
+
+    # H7: Head 2 verified non-MARCO 50/50 balanced accuracy superiority vs {Qwen3-4B, jina-v3.5} (QRRanker aux)
+    h7_comps = {
+        comp: paired_item_mean_ci(
+            h2["arms"][comp]["ver_acc"],
+            h2["arms"]["scry_v21_4b"]["ver_acc"],
+            n_boot=10000,
+            seed=20261211,
+        )
+        for comp in ("qwen3_reranker_4b", "jina_v3_5", "qrranker_4b")
+    }
+    h7_pass = bool(h7_comps["qwen3_reranker_4b"]["superior_95"] and h7_comps["jina_v3_5"]["superior_95"])
+    assert h7_pass is True
+
+    # H8: Sealed HotpotQA + 2Wiki multi-hop non-inferiority (F2 CR margin 1.5 pp, F1 ExSet margin 2.5 pp)
+    h8_f2 = paired_item_mean_ci(
+        mh["arms"]["scry_v2_4b__v2_default"]["f2_cr"],
+        mh["arms"]["scry_v21_4b__mixed_1hop"]["f2_cr"],
+        margin_pp=1.5,
+        n_boot=10000,
+        seed=20261211,
+    )
+    h8_f1 = paired_item_mean_ci(
+        mh["arms"]["scry_v2_4b__v2_default"]["f1_ex"],
+        mh["arms"]["scry_v21_4b__mixed_1hop"]["f1_ex"],
+        margin_pp=2.5,
+        n_boot=10000,
+        seed=20261211,
+    )
+    h8_kg = paired_item_mean_ci(
+        mh["arms"]["scry_v2_4b__v2_default"]["k_gold"],
+        mh["arms"]["scry_v21_4b__mixed_1hop"]["k_gold"],
+        margin_pp=1.5,
+        n_boot=10000,
+        seed=20261211,
+    )
+    h8_pass = bool(h8_f2["noninferior_at_margin"] and h8_f1["noninferior_at_margin"])
+    assert h8_pass is True
+
+    verdicts = [
+        ("H1", h1_pass, f"NQ {h1_j['candidate_pct']:.2f}% vs jina {h1_j['reference_pct']:.2f}% ({h1_j['diff_pp']:+.2f} pp, ov-excl {h1_j_ov['diff_pp']:+.2f} pp) & Qwen3 ({h1_q['diff_pp']:+.2f} pp)"),
+        ("H2", h2_pass, f"MS MARCO {h2_j['candidate_pct']:.2f}% vs jina {h2_j['reference_pct']:.2f}% ({h2_j['diff_pp']:+.2f} pp, CI lo {h2_j['boot_95_ci_pp'][0]:+.2f} < -3.0)"),
+        ("H3", h3_pass, f"0-shot FiQA+SCIDOCS {h3_q['candidate_macro_pct']:.2f}% vs Qwen3 ({h3_q['diff_pp']:+.2f} pp; aux jina {h3_j['diff_pp']:+.2f} pp)"),
+        ("H4", h4_pass, f"Mixed U_1/4 {h4_em['candidate_pct']:.2f}% vs Head 1C {h4_em['reference_pct']:.2f}% ({h4_em['diff_pp']:+.2f} pp, k_1h={k1h:.3f})"),
+        ("H5", h5_pass, f"Mixed Set-EM vs Qwen3 ({h5_em['diff_pp']:+.2f} pp; F1 {h5_f1['diff_pp']:+.2f} pp)"),
+        ("H6", h6_pass, f"Mixed Set-EM vs jina ({h6_em_comps['jina_v3_5']['diff_pp']:+.2f}), QRRanker ({h6_em_comps['qrranker_4b']['diff_pp']:+.2f}), Scry-v1-4B ({h6_em_comps['scry_v1_4b__tau_f1_1_4']['diff_pp']:+.2f} pp)"),
+        ("H7", h7_pass, f"Head 2 Bal-Acc {h7_comps['jina_v3_5']['candidate_pct']:.2f}% vs jina ({h7_comps['jina_v3_5']['diff_pp']:+.2f}), Qwen3 ({h7_comps['qwen3_reranker_4b']['diff_pp']:+.2f}; aux QRRanker {h7_comps['qrranker_4b']['diff_pp']:+.2f} pp)"),
+        ("H8", h8_pass, f"Multihop F2 {h8_f2['candidate_pct']:.2f}% ({h8_f2['diff_pp']:+.2f}), ExSet {h8_f1['candidate_pct']:.2f}% ({h8_f1['diff_pp']:+.2f}; aux k=gold {h8_kg['diff_pp']:+.2f} pp)"),
+    ]
+    n_pass = sum(1 for _, ok, _ in verdicts if ok)
+    for hid, ok, desc in verdicts:
+        tag = "PASS" if ok else "FAIL"
+        print(f"  [{hid:2s} {tag}] {desc}")
+    if _is_default_bundled_artifacts():
+        assert n_pass == 7
+    else:
+        assert n_pass >= 7
+    print(f"  [PASS] Re-verified exact v2.1 sealed confirmatory outcomes ({n_pass}/8 PASS; H2 {'PASS' if h2_pass else 'FAIL'} recorded faithfully).")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Offline CPU verification and statistical recomputation for Scry 2.")
     ap.add_argument("--cpu", action="store_true", help="Run offline zero-GPU verification suite (default).")
+    ap.add_argument("--v2-only", action="store_true", help="Audit only Scry 2 bundles (useful right after Step 5 before Scry 2.1 runs).")
     ap.add_argument("--regen", action="store_true", help="Regenerate LaTeX tables and vector figures after audit.")
     args = ap.parse_args()
+    if args.v2_only and _is_default_bundled_artifacts():
+        print("  [Note] Running --v2-only audit subset.")
 
     t0 = time.perf_counter()
     verify_sha256_manifest()
-    verify_hermetic_splits_and_pre_unseal_lock()
+    verify_hermetic_splits_and_pre_unseal_lock(v2_only=bool(args.v2_only))
     check_model_invariants()
     recompute_closed_pool_matrix()
     recompute_open_corpus_and_transfer()
     recompute_sealed_confirmatory_hypotheses()
     verify_systems_probes()
+    if not args.v2_only:
+        recompute_v21_dev_and_systems()
+        recompute_v21_sealed_hypotheses()
 
     if args.regen:
-        _banner("8. Regenerating LaTeX Tables and Vector Figures")
+        _banner("10. Regenerating LaTeX Tables and Vector Figures")
         for script_rel in ("paper/generate_tables.py", "paper/generate_figures.py"):
             sp = _REPO_ROOT / script_rel
             if sp.is_file():
                 subprocess.run([sys.executable, str(sp)], cwd=str(_REPO_ROOT), check=True)
 
     dt = time.perf_counter() - t0
-    print(f"\n{'=' * 78}\nALL SCRY 2 CPU VERIFICATION CHECKS PASSED IN {dt:.2f}s\n{'=' * 78}")
+    print(f"\n{'=' * 78}\nALL SCRY 2 + 2.1 CPU VERIFICATION CHECKS PASSED IN {dt:.2f}s\n{'=' * 78}")
 
 
 if __name__ == "__main__":

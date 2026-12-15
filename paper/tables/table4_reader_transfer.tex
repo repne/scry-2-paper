@@ -1,0 +1,28 @@
+\begin{table}[t]
+\centering
+\caption{\textbf{Frozen reader transfer on MuSiQue-eval $d{=}50$ ($N{=}1{,}209$, unmodified reader weights).} Downstream SQuAD Exact Match (All / $3\text{--}4$-hop) ahead of frozen \texttt{Qwen4-35B-A3B} MoE and \texttt{Llama-3.1-8B-Instruct}. Bold marks highest non-oracle Exact Match per column; -- marks policies not applicable or evaluated on \texttt{Qwen4-35B-A3B} only.}
+\label{tab:reader_transfer}
+\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccc}
+\toprule
+Routing Policy & Mean $\bar{k}$ & Prompt Toks & \texttt{Qwen4-35B-A3B} EM & \texttt{Llama-3.1-8B} EM \\
+ &  & (Comp.) & (All / 3--4h) & (All / 3--4h) \\
+\midrule
+No context ($k{=}0$) & 0.00 & 147 (44.1$\times$) & 6.5 / 3.8 & 4.1 / 2.4 \\
+\texttt{bm25\_top10} (in-pool) & 10.00 & 1469 (4.4$\times$) & 17.1 / 11.8 & 11.7 / 7.7 \\
+\texttt{stuff\_top50} (no routing) & 50.00 & 6495 (1.0$\times$) & 40.1 / 35.0 & 21.6 / 18.4 \\
+\texttt{BlockRank-7B} (top-4) & 4.00 & 727 (8.9$\times$) & 27.6 / 20.6 & -- \\
+\texttt{jina-reranker-v3.5} (top-4) & 4.00 & 733 (8.9$\times$) & 33.4 / 26.2 & 25.2 / 21.3 \\
+\texttt{QRRanker-4B} (top-4) & 4.00 & 720 (9.0$\times$) & 44.4 / 36.5 & 32.8 / 29.5 \\
+\texttt{Scry-0.8B} (orig.\ sched, 3-seed) & 3.75 & 684 (9.5$\times$) & 45.4 / 36.7 & 34.9 / 29.1 \\
+\texttt{Scry2-0.8B} (\texttt{LinkSet} Bayes-$F_2$, 3-seed) & 3.19 & 595 (10.9$\times$) & 49.2 / 40.8 & 38.0 / 33.0 \\
+\texttt{Scry-4B} (3-seed) & 3.75 & 676 (9.6$\times$) & 49.7 / 43.9 & 39.3 / 36.5 \\
+\texttt{Scry2-4B} (top-4, 3-seed) & 4.00 & 714 (9.1$\times$) & 50.6 / 45.3 & 39.9 / 38.5 \\
+\texttt{Scry2-4B} (marginal $\tau_{f1}$, 3-seed) & 2.67 & 515 (12.6$\times$) & 51.9 / 44.0 & -- \\
+\texttt{Scry2-4B} (\texttt{LinkSet} Bayes-$F_1$, 3-seed) & 2.67 & 515 (12.6$\times$) & 53.1 / 45.9 & 42.4 / 37.5 \\
+\texttt{Scry2-4B} (\texttt{LinkSet} Bayes-$F_2$, 3-seed) & 3.02 & 574 (11.3$\times$) & \textbf{53.5} / \textbf{46.9} & \textbf{43.5} / \textbf{39.3} \\
+Oracle gold passages & 2.65 & 515 (12.6$\times$) & 59.1 / 51.8 & 47.8 / 43.6 \\
+\bottomrule
+\end{tabular*}
+\end{table}

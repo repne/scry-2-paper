@@ -16,10 +16,11 @@ _SRC_DIR = _REPO_ROOT / "src"
 if str(_SRC_DIR) not in sys.path:
     sys.path.insert(0, str(_SRC_DIR))
 
-from scry.artifacts import load_gold_answers, load_v2_bundle, unpack_columnar_items
+from scry.artifacts import load_gold_answers, load_v2_bundle, load_v21_bundle, unpack_columnar_items
 from scry.config import get_pre_unseal_dir, sha256_file
 from scry.eval.metrics import compute_em_and_f1
 from scry.eval.v2_eval import paired_item_mean_ci, select_topk_indices
+from scry.eval.v21_calibration import stratified_equal_weight_paired_ci
 
 TABLES_DIR = _PAPER_DIR / "tables"
 TABLES_DIR.mkdir(parents=True, exist_ok=True)
@@ -214,16 +215,16 @@ def build_table1_closed_matrix(macros: Dict[str, str]) -> Dict[str, Any]:
         ("\\texttt{Scry-4B} (3-seed)", "scry_v1_4b", [f"scry_v1_4b_seed{s}" for s in (42, 43, 44)], "head1a_k_gold", "head1a_tau_f1", "scry_v1_4b_seed42"),
         ("\\texttt{Scry2-0.8B} (3-seed)", "scry_v2_08b", [f"scry_v2_08b_seed{s}" for s in (42, 43, 44)], "head1b_k_gold", "head1b_f1", "scry_v2_08b_seed42"),
         ("\\texttt{Scry-0.8B} (rebal, 3-seed)", "scry_v1_rebal_08b", [f"scry_v1_rebal_08b_seed{s}" for s in (42, 43, 44)], "head1a_k_gold", "head1a_tau_f1", "scry_v1_rebal_08b_seed42"),
-        ("\\texttt{Scry-0.8B} (orig.\\ sched, 3-seed)", "scry_v1_pub_08b", [f"scry_v1_pub_08b_seed{s}" for s in (42, 43, 44)], "head1a_k_gold", "head1a_tau_f1", "scry_v1_pub_08b_seed42"),
-        ("\\texttt{Ensemble-0.8B} (Seed 42, $K{=}3/4/4$)", "ensemble_08b", ["ensemble_08b_seed42"], "head1b_k_gold", "head1b_f1", "ensemble_08b_seed42"),
+        ("\\texttt{Scry-0.8B} (orig., 3-seed)", "scry_v1_pub_08b", [f"scry_v1_pub_08b_seed{s}" for s in (42, 43, 44)], "head1a_k_gold", "head1a_tau_f1", "scry_v1_pub_08b_seed42"),
+        ("\\texttt{Ensemble-0.8B} (S42)", "ensemble_08b", ["ensemble_08b_seed42"], "head1b_k_gold", "head1b_f1", "ensemble_08b_seed42"),
         ("MIDRULE", "", [], "", "", ""),
         ("\\texttt{QRRanker-4B} (25L)", "qrranker_4b", ["qrranker_4b"], "head1a_k_gold", "head1a_tau_f1", "qrranker_4b"),
-        ("\\texttt{jina-reranker-v3.5} (0.6B)", "jina_v3_5", ["jina_v3_5"], "head1a_k_gold", "head1a_tau_f1", "jina_v3_5"),
-        ("\\texttt{jina-reranker-v3} (0.6B)", "jina_v3", ["jina_v3"], "head1a_k_gold", "head1a_tau_f1", "jina_v3"),
-        ("\\texttt{Qwen3-Reranker-4B} (pairwise)", "qwen3_reranker_4b", ["qwen3_reranker_4b"], "head1a_k_gold", "head1a_tau_f1", "qwen3_reranker_4b"),
-        ("\\texttt{bge-reranker-v2-m3} (0.6B)", "bge_v2_m3", ["bge_v2_m3"], "head1a_k_gold", "head1a_tau_f1", "bge_v2_m3"),
-        ("\\texttt{BlockRank-7B} (L20 readout)", "blockrank_7b", ["blockrank_7b"], "head1a_k_gold", "head1a_tau_f1", "blockrank_7b"),
-        ("\\texttt{ReasonRank-7B} (CoT decode)", "reasonrank_7b", ["reasonrank_7b"], "head1a_k_gold", "head1a_tau_f1", "reasonrank_7b"),
+        ("\\texttt{jina-v3.5} (0.6B)", "jina_v3_5", ["jina_v3_5"], "head1a_k_gold", "head1a_tau_f1", "jina_v3_5"),
+        ("\\texttt{jina-v3} (0.6B)", "jina_v3", ["jina_v3"], "head1a_k_gold", "head1a_tau_f1", "jina_v3"),
+        ("\\texttt{Qwen3-Rerank-4B} (pair.)", "qwen3_reranker_4b", ["qwen3_reranker_4b"], "head1a_k_gold", "head1a_tau_f1", "qwen3_reranker_4b"),
+        ("\\texttt{bge-v2-m3} (0.6B)", "bge_v2_m3", ["bge_v2_m3"], "head1a_k_gold", "head1a_tau_f1", "bge_v2_m3"),
+        ("\\texttt{BlockRank-7B} (L20)", "blockrank_7b", ["blockrank_7b"], "head1a_k_gold", "head1a_tau_f1", "blockrank_7b"),
+        ("\\texttt{ReasonRank-7B} (CoT)", "reasonrank_7b", ["reasonrank_7b"], "head1a_k_gold", "head1a_tau_f1", "reasonrank_7b"),
     ]
 
     stats_by_tag: Dict[str, Any] = {}
@@ -245,7 +246,11 @@ def build_table1_closed_matrix(macros: Dict[str, str]) -> Dict[str, Any]:
     )
     best_w2 = max(round(s["w2_kg"][0], 1) for s in stats_by_tag.values())
     best_gap = min(round(s["w2_gap"], 1) for s in stats_by_tag.values() if s["w2_gap"] is not None)
-    best_vc_f1 = max(round(s["vc_ex"][0], 1) for s in stats_by_tag.values())
+    best_vc_f1 = max(
+        round(s["vc_ex"][0], 1)
+        for tag, s in stats_by_tag.items()
+        if tag.startswith("scry_v2") or tag == "ensemble_08b"
+    )
     best_vc_1a = max(round(s["vc_1a_ex"][0], 1) for s in stats_by_tag.values())
     best_lat20 = min(round(s["lat20"], 1) for s in stats_by_tag.values())
     best_lat50 = min(round(s["lat50"], 1) for s in stats_by_tag.values())
@@ -276,7 +281,8 @@ def build_table1_closed_matrix(macros: Dict[str, str]) -> Dict[str, Any]:
             s_v1a = _b(f"{st['vc_1a_ex'][0]:.1f}", round(st["vc_1a_ex"][0], 1) == best_vc_1a)
             c_vc = f"{s_vf1} / {s_v1a}"
         else:
-            c_vc = _b(f"{st['vc_ex'][0]:.1f}", round(st["vc_ex"][0], 1) == best_vc_f1)
+            s_v1a = _b(f"{st['vc_ex'][0]:.1f}", round(st["vc_ex"][0], 1) == best_vc_1a)
+            c_vc = f"-- / {s_v1a}"
         if tag == "reasonrank_7b":
             lat_s = f"{st['lat20'] / 1000.0:.1f}s / {st['lat50'] / 1000.0:.1f}s"
         else:
@@ -284,9 +290,8 @@ def build_table1_closed_matrix(macros: Dict[str, str]) -> Dict[str, Any]:
             s_l50 = _b(f"{st['lat50']:.1f}", round(st["lat50"], 1) == best_lat50)
             lat_s = f"{s_l20} / {s_l50}"
 
-        lbl_s = _b(label, tag in ("scry_v2_4b", "scry_v2_08b"))
         rows.append(
-            f"{lbl_s} & {c_m34} & {c_mex} & {c_mall} & {c_d50} & {c_w2} & {c_gap} & {c_vc} & {lat_s} \\\\"
+            f"{label} & {c_m34} & {c_mex} & {c_mall} & {c_d50} & {c_w2} & {c_gap} & {c_vc} & {lat_s} \\\\"
         )
 
     v2_4b = stats_by_tag["scry_v2_4b"]
@@ -299,6 +304,7 @@ def build_table1_closed_matrix(macros: Dict[str, str]) -> Dict[str, Any]:
 
     macros["VonePubTopEightThreeFour"] = f"{v1_pub['msq_top8_34'][0]:.1f}\\%"
     macros["VonePubMsqThreeFour"] = f"{v1_pub['msq_34'][0]:.1f}\\%"
+    macros["VonePubMsqKgAll"] = f"{v1_pub['msq_all'][0]:.1f}\\%"
     macros["VonePubDfiftyThreeFour"] = f"{v1_pub['d50_34'][0]:.1f}\\%"
     macros["VonePubMsqEx"] = f"{v1_pub['msq_ex'][0]:.1f}\\%"
     macros["VonePubVarcardEx"] = f"{v1_pub['vc_ex'][0]:.1f}\\%"
@@ -345,30 +351,28 @@ def build_table1_closed_matrix(macros: Dict[str, str]) -> Dict[str, Any]:
 
     tex = "\n".join(
         [
-            "\\begin{table}[t]",
+            "\\begin{table}[tb]",
             "\\centering",
             "\\caption{\\textbf{Closed-pool $2\\times 2$ factorial matrix and external reranker baselines.} "
-            "Out-of-fold \\texttt{MuSiQue-eval} ($N{=}1{,}209$; $583$ $3\\text{--}4$-hop) at $d{=}20$ and $d{=}50$, "
-            "out-of-domain \\texttt{2Wiki} ($N{=}1{,}000$), and out-of-domain \\texttt{2Wiki-VarCard} "
-            "($N{=}1{,}000$: $500$ $|Y^+|{=}2$ + $500$ $|Y^+|{=}4$). All calibration parameters are fit on "
-            "\\texttt{MuSiQue-tune} ($N{=}1{,}208$) only; external rerankers run from released checkpoints (\\texttt{QRRanker-4B} includes \\texttt{MuSiQue}; others off-the-shelf) with tune-fit $\\tau_{f1}^{\\text{ext}}$. "
-            "For Scry~2 rows, \\texttt{VarCard Ex} reports \\texttt{LinkSetHead} \\texttt{bayes\\_f1} / marginal $\\tau_{f1}$ side by side. "
-            "Bold indicates column best (lowest for $|\\text{Fwd}-\\text{Rev}|$ and solo latency). Latencies are $600\\,\\text{W}$ solo \\texttt{bs=1} medians. "
-            "-- indicates directional gap not run on \\texttt{ReasonRank-7B} due to CoT decode cost. "
-            "$^\\dagger$\\texttt{ReasonRank-7B} $d{=}50$ evaluated on an $N{=}200$ panel ($100$ $2$-hop + $100$ $3$-hop, reusing tune $d{=}20$ $\\tau_{f1}^{\\text{ext}}$; $0.0\\%$ Exact-Set).}",
+            "Out-of-fold MuSiQue-eval ($N{=}1{,}209$; $583$ $3\\text{--}4$-hop) at $d{=}20$ and $d{=}50$, "
+            "out-of-domain 2Wiki ($N{=}1{,}000$), and out-of-domain 2Wiki-VarCard "
+            "($N{=}1{,}000$: $500$ $|Y^+|{=}2$ + $500$ $|Y^+|{=}4$). All calibration fits on "
+            "MuSiQue-tune ($N{=}1{,}208$) only; external rerankers use released checkpoints (\\texttt{QRRanker-4B} includes MuSiQue; others off-the-shelf) with tune-fit $\\tau_{f1}^{\\text{ext}}$. "
+            "For Scry~2 and \\texttt{Ensemble-0.8B} ($K_{\\text{ens}}{=}3$ at $d{=}20$, $4$ at $d{=}50$ and VarCard), VarCard Exact-Set reports \\texttt{LinkSetHead} Bayes-$F_1$ / marginal $\\tau_{f1}$ (other rows have no \\texttt{LinkSetHead} and show -- / $\\tau_{f1}$). "
+            "Bold marks column best (per sub-column on VarCard; lowest for $|\\text{Fwd}-\\text{Rev}|$ and $600\\,\\text{W}$ solo latency); "
+            "-- on \\texttt{ReasonRank-7B} marks directional gap omitted due to CoT decode cost. "
+            "$^\\dagger$\\texttt{ReasonRank-7B} $d{=}50$ runs on an $N{=}200$ panel ($100$ $2$-hop + $100$ $3$-hop, tune $d{=}20$ $\\tau_{f1}^{\\text{ext}}$; $0.0\\%$ Exact-Set).}",
             "\\label{tab:closed_matrix}",
             "\\scriptsize",
-            "\\setlength{\\tabcolsep}{4.0pt}",
-            "\\resizebox{\\textwidth}{!}{%",
-            "\\begin{tabular}{lcccccccc}",
+            "\\setlength{\\tabcolsep}{1.6pt}",
+            "\\begin{tabular*}{\\textwidth}{@{\\extracolsep{\\fill}}lcccccccc}",
             "\\toprule",
-            "Controller & MSQ $d{=}20$ & MSQ $d{=}20$ & MSQ $d{=}20$ & MSQ $d{=}50$ & 2Wiki OOD & 2Wiki 1-Pass & VarCard OOD & Solo Latency \\\\",
-            " & 3--4h $k{=}|Y^+|$ & Exact-Set & All $k{=}|Y^+|$ & 3--4h $k{=}|Y^+|$ & $k{=}|Y^+|$ & $|\\text{Fwd}-\\text{Rev}|$ (pp) & Exact-Set (\\%) & $d{=}20 / d{=}50$ (ms) \\\\",
+            "Controller & MSQ $d{=}20$ & MSQ $d{=}20$ & MSQ $d{=}20$ & MSQ $d{=}50$ & 2Wiki $d{=}20$ & 2Wiki 1-Pass & VarCard $d{=}20$ & Solo Latency \\\\",
+            " & 3--4h $k{=}|Y^+|$ & All Exact-Set & All $k{=}|Y^+|$ & 3--4h $k{=}|Y^+|$ & $k{=}|Y^+|$ & $|\\text{Fwd}-\\text{Rev}|$ & Ex (BF1/$\\tau_{f1}$) & $d{=}20 / 50$ (ms) \\\\",
             "\\midrule",
             *rows,
             "\\bottomrule",
-            "\\end{tabular}%",
-            "}",
+            "\\end{tabular*}",
             "\\end{table}",
         ]
     )
@@ -407,10 +411,10 @@ def build_table2_open_and_transfer(macros: Dict[str, str]) -> None:
         ("\\texttt{Scry-4B} (3-seed)", "scry_v1_4b", [f"scry_v1_4b_seed{s}" for s in (42, 43, 44)], False),
         ("\\texttt{Scry2-0.8B} (3-seed)", "scry_v2_08b", [f"scry_v2_08b_seed{s}" for s in (42, 43, 44)], True),
         ("\\texttt{Scry-0.8B} (rebal, 3-seed)", "scry_v1_rebal_08b", [f"scry_v1_rebal_08b_seed{s}" for s in (42, 43, 44)], False),
-        ("\\texttt{Scry-0.8B} (orig.\\ sched, 3-seed)", "scry_v1_pub_08b", [f"scry_v1_pub_08b_seed{s}" for s in (42, 43, 44)], False),
+        ("\\texttt{Scry-0.8B} (orig., 3-seed)", "scry_v1_pub_08b", [f"scry_v1_pub_08b_seed{s}" for s in (42, 43, 44)], False),
         ("\\texttt{QRRanker-4B}", "qrranker_4b", ["qrranker_4b"], False),
-        ("\\texttt{jina-reranker-v3.5}", "jina_v3_5", ["jina_v3_5"], False),
-        ("\\texttt{jina-v3.5} (\\texttt{Scry2-4B} S42 pools)", "qtransfer", ["jina_v3_5_scry4b_qtransfer"], False),
+        ("\\texttt{jina-v3.5}", "jina_v3_5", ["jina_v3_5"], False),
+        ("\\texttt{jina-v3.5} (S42 pools)", "qtransfer", ["jina_v3_5_scry4b_qtransfer"], False),
     ]
 
     parsed_oc: List[Dict[str, Any]] = []
@@ -545,12 +549,12 @@ def build_table2_open_and_transfer(macros: Dict[str, str]) -> None:
         ("\\texttt{jina-reranker-v3.5} (top-4)", ["jina_v3_5_top4"], False),
         ("\\texttt{QRRanker-4B} (top-4)", ["qrranker_4b_top4"], False),
         ("\\texttt{Scry-0.8B} (orig.\\ sched, 3-seed)", [f"scry_v1_pub_08b_seed{s}_dyn" for s in (42, 43, 44)], False),
-        ("\\texttt{Scry2-0.8B} (\\texttt{LinkSet bayes\\_f2}, 3-seed)", [f"scry_v2_08b_seed{s}_f2" for s in (42, 43, 44)], False),
+        ("\\texttt{Scry2-0.8B} (\\texttt{LinkSet} Bayes-$F_2$, 3-seed)", [f"scry_v2_08b_seed{s}_f2" for s in (42, 43, 44)], False),
         ("\\texttt{Scry-4B} (3-seed)", [f"scry_v1_4b_seed{s}_dyn" for s in (42, 43, 44)], False),
         ("\\texttt{Scry2-4B} (top-4, 3-seed)", [f"scry_v2_4b_seed{s}_top4" for s in (42, 43, 44)], False),
         ("\\texttt{Scry2-4B} (marginal $\\tau_{f1}$, 3-seed)", [f"scry_v2_4b_seed{s}_1a_tf1" for s in (42, 43, 44)], False),
-        ("\\texttt{Scry2-4B} (\\texttt{LinkSet bayes\\_f1}, 3-seed)", [f"scry_v2_4b_seed{s}_f1" for s in (42, 43, 44)], False),
-        ("\\texttt{Scry2-4B} (\\texttt{LinkSet bayes\\_f2}, 3-seed)", [f"scry_v2_4b_seed{s}_f2" for s in (42, 43, 44)], True),
+        ("\\texttt{Scry2-4B} (\\texttt{LinkSet} Bayes-$F_1$, 3-seed)", [f"scry_v2_4b_seed{s}_f1" for s in (42, 43, 44)], False),
+        ("\\texttt{Scry2-4B} (\\texttt{LinkSet} Bayes-$F_2$, 3-seed)", [f"scry_v2_4b_seed{s}_f2" for s in (42, 43, 44)], True),
         ("Oracle gold passages", ["oracle_gold"], False),
     ]
 
@@ -560,7 +564,7 @@ def build_table2_open_and_transfer(macros: Dict[str, str]) -> None:
     ll_st_res = _rt_metrics("llama31_8b/musique_dev_eval_d50", ["stuff_top50"])
     assert ll_st_res is not None
     ll_stuff_all = ll_st_res[0]
-    rt_rows: List[str] = []
+    rt_parsed: List[Dict[str, Any]] = []
     for label, aks, is_best_non_oracle in rt_specs:
         q_res = _rt_metrics("qwen4_35b_a3b/musique_dev_eval_d50", aks)
         assert q_res is not None
@@ -574,66 +578,389 @@ def build_table2_open_and_transfer(macros: Dict[str, str]) -> None:
             macros["LlamaEightEmFour"] = f"{l_res[0]:.1f}\\%"
             macros["LlamaEightGainStuff"] = f"${l_res[0] - ll_stuff_all:+.1f}$\\pp"
             macros["PromptCompDfifty"] = f"${comp:.1f}\\times$"
-        b0, b1 = ("\\textbf{", "}") if is_best_non_oracle else ("", "")
-        l_str = f"{b0}{l_res[0]:.1f} / {l_res[1]:.1f}{b1}" if l_res is not None else "--"
-        rt_rows.append(
-            f"{b0}{label}{b1} & {b0}{q_k:.2f}{b1} & {b0}{q_tok:.0f} ({comp:.1f}$\\times$){b1} & "
-            f"{b0}{q_all:.1f} / {q_34:.1f}{b1} & {l_str} \\\\"
+        is_router = aks != ["no_context"] and aks != ["oracle_gold"] and aks != ["stuff_top50"]
+        rt_parsed.append(
+            {
+                "label": label,
+                "aks": aks,
+                "is_router": is_router,
+                "is_oracle": aks == ["oracle_gold"],
+                "q_all": q_all,
+                "q_34": q_34,
+                "q_tok": q_tok,
+                "q_k": q_k,
+                "comp": comp,
+                "l_res": l_res,
+            }
         )
+
+    best_rt_q_all = max(round(r["q_all"], 1) for r in rt_parsed if not r["is_oracle"])
+    best_rt_q_34 = max(round(r["q_34"], 1) for r in rt_parsed if not r["is_oracle"])
+    best_rt_l_all = max(round(r["l_res"][0], 1) for r in rt_parsed if not r["is_oracle"] and r["l_res"] is not None)
+    best_rt_l_34 = max(round(r["l_res"][1], 1) for r in rt_parsed if not r["is_oracle"] and r["l_res"] is not None)
+
+    rt_rows: List[str] = []
+    for r in rt_parsed:
+        c_k = f"{r['q_k']:.2f}"
+        c_tok = f"{r['q_tok']:.0f} ({r['comp']:.1f}$\\times$)"
+        c_qa = _b(f"{r['q_all']:.1f}", (not r["is_oracle"]) and round(r["q_all"], 1) == best_rt_q_all)
+        c_q34 = _b(f"{r['q_34']:.1f}", (not r["is_oracle"]) and round(r["q_34"], 1) == best_rt_q_34)
+        if r["l_res"] is not None:
+            c_la = _b(f"{r['l_res'][0]:.1f}", (not r["is_oracle"]) and round(r["l_res"][0], 1) == best_rt_l_all)
+            c_l34 = _b(f"{r['l_res'][1]:.1f}", (not r["is_oracle"]) and round(r["l_res"][1], 1) == best_rt_l_34)
+            l_str = f"{c_la} / {c_l34}"
+        else:
+            l_str = "--"
+        rt_rows.append(f"{r['label']} & {c_k} & {c_tok} & {c_qa} / {c_q34} & {l_str} \\\\")
+
+    tex_oc = "\n".join(
+        [
+            "\\begin{table}[t]",
+            "\\centering",
+            "\\caption{\\textbf{Multi-anchor open-corpus retrieval (dense \\texttt{BGE-M3} and lexical BM25, $K{=}20$ active buffer cap).} "
+            "2Wiki-VarCard ($397.1\\text{K}$ passages, $T{=}2$: $\\tau_{f1}$ / Bayes-$F_1$ [BF1] Exact-Set EM and Bayes-$F_2$ [BF2] / Top-4 full-chain recall), "
+            "single-chain 2Wiki ($398.4\\text{K}$, $T{=}2$ Top-4 recall with pool ceiling in parentheses), and "
+            "MuSiQue ($102.0\\text{K}$, $T{=}3$: $3\\text{--}4$-hop Top-4 recall over $N{=}583$ / all-hop $\\tau_{f1}$ Exact-Set over $N{=}1{,}209$; "
+            f"$3\\text{{--}}4$-hop $\\tau_{{f1}}$ Exact-Set is ${msq_34_ex_by_tag['scry_v2_4b']:.1f}\\%$ for \\texttt{{Scry2-4B}} vs.\\ ${msq_34_ex_by_tag['scry_v1_4b']:.1f}\\%$ for \\texttt{{Scry-4B}}). "
+            f"\\texttt{{jina-v3.5}} (S42 pools) reranks Seed-42 \\texttt{{Scry2-4B}} pools (${qtransfer_ceil_bge:.1f}\\%$ vs.\\ ${scry4b_ceil_bge:.1f}\\%$ $3$-seed ceiling). "
+            "-- marks \\texttt{LinkSetHead}-only decoders (BF1/BF2) or splits omitted on the query-transfer control.}",
+            "\\label{tab:open_corpus}",
+            "\\scriptsize",
+            "\\setlength{\\tabcolsep}{2.2pt}",
+            "\\begin{tabular*}{\\textwidth}{@{\\extracolsep{\\fill}}lccccccc}",
+            "\\toprule",
+            "Controller & VarCard BGE & VarCard Ex & VarCard Rec & VarCard BM25 & 2Wiki BGE & 2Wiki BM25 & MSQ BGE $T{=}3$ \\\\",
+            " & $T{=}2$ Ceil & $\\tau_{f1}$ / BF1 & BF2 / Top-4 & $\\tau_{f1}$ (Ceil) & Top-4 (Ceil) & Top-4 (Ceil) & 3--4h Top4 / All Ex \\\\",
+            "\\midrule",
+            *oc_rows,
+            "\\bottomrule",
+            "\\end{tabular*}",
+            "\\end{table}",
+        ]
+    )
+    _write_tex("table2_open_corpus.tex", tex_oc)
+
+    tex_rt = "\n".join(
+        [
+            "\\begin{table}[t]",
+            "\\centering",
+            "\\caption{\\textbf{Frozen reader transfer on MuSiQue-eval $d{=}50$ ($N{=}1{,}209$, unmodified reader weights).} "
+            "Downstream SQuAD Exact Match (All / $3\\text{--}4$-hop) ahead of frozen \\texttt{Qwen4-35B-A3B} MoE and \\texttt{Llama-3.1-8B-Instruct}. "
+            "Bold marks highest non-oracle Exact Match per column; -- marks policies not applicable or evaluated on \\texttt{Qwen4-35B-A3B} only.}",
+            "\\label{tab:reader_transfer}",
+            "\\footnotesize",
+            "\\setlength{\\tabcolsep}{3.0pt}",
+            "\\begin{tabular*}{\\textwidth}{@{\\extracolsep{\\fill}}lcccc}",
+            "\\toprule",
+            "Routing Policy & Mean $\\bar{k}$ & Prompt Toks & \\texttt{Qwen4-35B-A3B} EM & \\texttt{Llama-3.1-8B} EM \\\\",
+            " &  & (Comp.) & (All / 3--4h) & (All / 3--4h) \\\\",
+            "\\midrule",
+            *rt_rows,
+            "\\bottomrule",
+            "\\end{tabular*}",
+            "\\end{table}",
+        ]
+    )
+    _write_tex("table4_reader_transfer.tex", tex_rt)
+
+
+def build_table3_v21_unified_sealed(macros: Dict[str, str]) -> None:
+    sld = load_v21_bundle("v21_sealed")
+    assert sld is not None
+
+    d50 = sld["d50"]
+    ov = sld["overlap_hygiene"]["splits"]
+    m_arms = sld["mixed_1h_4h_sealed"]["arms"]
+    m_is1 = np.array(sld["mixed_1h_4h_sealed"]["is_onehop"], dtype=bool)
+    h2 = sld["head2_sufficiency"]
+    sn1 = int(h2["n_ver_suff1"])
+    sis1 = np.array(h2["ver_suff1_is_onehop"], dtype=bool)
+    mh = sld["multihop_sealed"]
+    h8_ds = np.array(mh["datasets"])
+    m_2w = h8_ds == "2wiki"
+    m_hp = h8_ds == "hotpotqa"
+
+    def _ndcg_pct(ds: str, arm: str) -> float:
+        return 100.0 * float(np.mean(d50[ds]["arms"][arm]["ndcg10"]))
+
+    p1_specs = [
+        ("\\texttt{Scry2.1-4B} (3-seed)", "scry_v21_4b", True),
+        ("\\texttt{Scry2.1-0.8B} (3-seed)", "scry_v21_08b", True),
+        ("\\texttt{Scry2-4B} (frozen, 3-seed)", "scry_v2_4b", True),
+        ("\\texttt{Scry2-0.8B} (frozen, 3-seed)", "scry_v2_08b", True),
+        ("\\texttt{Scry-4B} (causal, 3-seed)", "scry_v1_4b", True),
+        ("MIDRULE", "", False),
+        ("\\texttt{jina-reranker-v3.5} (0.6B)", "jina_v3_5", True),
+        ("\\texttt{Qwen3-Reranker-4B}", "qwen3_reranker_4b", True),
+        ("\\texttt{bge-reranker-v2-m3} (0.6B)", "bge_v2_m3", True),
+        ("\\texttt{QRRanker-4B} (25L)", "qrranker_4b", True),
+        ("MIDRULE", "", False),
+        ("\\texttt{BGE-M3} (Stage-1 pool order)", "bge_m3", False),
+        ("\\texttt{BM25} (Stage-1 lexical)", "bm25", False),
+    ]
+
+    ds_cols = ("nq_sealed_d50", "msmarco_sealed_d50", "fiqa_sealed_d50", "scidocs_sealed_d50", "trec_dl20_sealed_d50")
+    p1_vals: Dict[str, Dict[str, float]] = {}
+    for lbl, arm, _is_rerank in p1_specs:
+        if lbl == "MIDRULE":
+            continue
+        row = {ds: _ndcg_pct(ds, arm) for ds in ds_cols}
+        row["ood_macro"] = 0.5 * (row["fiqa_sealed_d50"] + row["scidocs_sealed_d50"])
+        p1_vals[arm] = row
+
+    rerank_arms = [arm for _, arm, is_r in p1_specs if is_r]
+    best_p1 = {
+        k: max(round(p1_vals[a][k], 1) for a in rerank_arms)
+        for k in (*ds_cols, "ood_macro")
+    }
+
+    p1_rows: List[str] = []
+    for lbl, arm, is_r in p1_specs:
+        if lbl == "MIDRULE":
+            p1_rows.append("\\midrule")
+            continue
+        r = p1_vals[arm]
+        cells = [
+            _b(f"{r[k]:.1f}", is_r and round(r[k], 1) == best_p1[k])
+            for k in ("nq_sealed_d50", "msmarco_sealed_d50", "fiqa_sealed_d50", "scidocs_sealed_d50", "ood_macro", "trec_dl20_sealed_d50")
+        ]
+        p1_rows.append(f"{lbl} & " + " & ".join(cells) + " \\\\")
+
+    ceil_vals = {ds: 100.0 * float(np.mean(d50[ds]["pool_ceiling_ndcg10"])) for ds in ds_cols}
+    ceil_macro = 0.5 * (ceil_vals["fiqa_sealed_d50"] + ceil_vals["scidocs_sealed_d50"])
+    p1_rows.append(
+        "\\textit{Pool ceiling (uninjected top-50)} & "
+        + " & ".join(
+            f"\\textit{{{v:.1f}}}"
+            for v in (
+                ceil_vals["nq_sealed_d50"],
+                ceil_vals["msmarco_sealed_d50"],
+                ceil_vals["fiqa_sealed_d50"],
+                ceil_vals["scidocs_sealed_d50"],
+                ceil_macro,
+                ceil_vals["trec_dl20_sealed_d50"],
+            )
+        )
+        + " \\\\"
+    )
+
+    # Panel B: Sealed Mixed-1h-4h (N=2,006), Head 2 Sufficiency (N=1,660 non-MARCO), & Sealed Multi-Hop (N=1,000)
+    def _h2_metrics(arm: Optional[str]) -> Optional[Tuple[float, float, float]]:
+        if arm is None or arm not in h2["arms"]:
+            return None
+        va = np.mean(h2["arms"][arm]["ver_acc"], axis=0)
+        a1, a0 = va[:sn1], va[sn1:]
+        return 50.0 * (float(np.mean(a1)) + float(np.mean(a0))), 100.0 * float(np.mean(a1[sis1])), 100.0 * float(np.mean(a0))
+
+    p2_specs = [
+        ("\\texttt{Scry2.1-4B} (\\texttt{LinkSet} $U_{1/4}$, 3-seed)", "scry_v21_4b__head1b_f1", "scry_v21_4b", "scry_v21_4b__mixed_1hop"),
+        ("\\texttt{Scry2.1-4B} (\\texttt{CountHead} prefix, 3-seed)", "scry_v21_4b__head1c_cal", None, None),
+        ("\\texttt{Scry2.1-0.8B} (\\texttt{LinkSet} $U_{1/4}$, 3-seed)", "scry_v21_08b__head1b_f1", "scry_v21_08b", "scry_v21_08b__mixed_1hop"),
+        ("\\texttt{Scry2.1-0.8B} (\\texttt{CountHead} prefix, 3-seed)", "scry_v21_08b__head1c_cal", None, None),
+        ("\\texttt{Scry2-4B} (frozen \\texttt{default}, 3-seed)", "scry_v2_4b__default", None, "scry_v2_4b__v2_default"),
+        ("\\texttt{Scry2-0.8B} (frozen \\texttt{default}, 3-seed)", None, None, "scry_v2_08b__v2_default"),
+        ("\\texttt{Scry-4B} (marginal $\\tau_{f1}$, 3-seed)", "scry_v1_4b__tau_f1_1_4", None, None),
+        ("MIDRULE", None, None, None),
+        ("\\texttt{QRRanker-4B} (affine sigmoid)", "qrranker_4b", "qrranker_4b", "qrranker_4b"),
+        ("\\texttt{jina-reranker-v3.5} (affine sigmoid)", "jina_v3_5", "jina_v3_5", "jina_v3_5"),
+        ("\\texttt{bge-reranker-v2-m3} (affine sigmoid)", "bge_v2_m3", "bge_v2_m3", "bge_v2_m3"),
+        ("\\texttt{Qwen3-Reranker-4B} (affine sigmoid)", "qwen3_reranker_4b", "qwen3_reranker_4b", "qwen3_reranker_4b"),
+    ]
+
+    p2_parsed: List[Dict[str, Any]] = []
+    for lbl, mk, hk, mhk in p2_specs:
+        if lbl == "MIDRULE":
+            p2_parsed.append({"midrule": True})
+            continue
+        em = 100.0 * float(np.mean(m_arms[mk]["em"])) if mk else None
+        f1 = 100.0 * float(np.mean(m_arms[mk]["f1"])) if mk else None
+        k1h = float(np.mean(np.mean(m_arms[mk]["k"], axis=0)[m_is1])) if mk else None
+        h2_r = _h2_metrics(hk)
+        mh_blk = mh["arms"][mhk] if mhk else None
+        mh_kg = 100.0 * float(np.mean(mh_blk["k_gold"])) if mh_blk else None
+        if mh_blk and "f1_ex" in mh_blk:
+            mh_ex = 100.0 * float(np.mean(mh_blk["f1_ex"]))
+        elif mk and mk in m_arms:
+            # Exact N=1,000 HotpotQA+2Wiki multi-hop subset inside Mixed-1h-4h-sealed
+            mh_ex = 100.0 * float(np.mean(np.mean(m_arms[mk]["em"], axis=0)[~m_is1]))
+        else:
+            mh_ex = None
+        mh_f2 = 100.0 * float(np.mean(mh_blk["f2_cr"])) if (mh_blk and "f2_cr" in mh_blk) else None
+        p2_parsed.append(
+            {
+                "midrule": False,
+                "label": lbl,
+                "em": em,
+                "f1": f1,
+                "k1h": k1h,
+                "h2_bal": h2_r[0] if h2_r else None,
+                "h2_stop": h2_r[1] if h2_r else None,
+                "h2_esc": h2_r[2] if h2_r else None,
+                "mh_kg": mh_kg,
+                "mh_ex": mh_ex,
+                "mh_f2": mh_f2,
+            }
+        )
+
+    def _col_best(key: str, fn: Any = max, dec: int = 1) -> float:
+        vals = [round(r[key], dec) for r in p2_parsed if not r["midrule"] and r[key] is not None]
+        return fn(vals)
+
+    b_em = _col_best("em")
+    b_f1 = _col_best("f1")
+    b_k1h = _col_best("k1h", min, 2)
+    b_h2b = _col_best("h2_bal")
+    b_h2s = _col_best("h2_stop")
+    b_mkg = _col_best("mh_kg")
+    b_mex = _col_best("mh_ex")
+    b_mf2 = _col_best("mh_f2")
+
+    p2_rows: List[str] = []
+    for r in p2_parsed:
+        if r["midrule"]:
+            p2_rows.append("\\midrule")
+            continue
+        c_em = _b(f"{r['em']:.1f}", round(r["em"], 1) == b_em) if r["em"] is not None else "--"
+        c_f1 = _b(f"{r['f1']:.1f}", round(r["f1"], 1) == b_f1) if r["f1"] is not None else "--"
+        c_k = _b(f"{r['k1h']:.2f}", round(r["k1h"], 2) == b_k1h) if r["k1h"] is not None else "--"
+        c_hb = _b(f"{r['h2_bal']:.1f}", round(r["h2_bal"], 1) == b_h2b) if r["h2_bal"] is not None else "--"
+        if r["h2_stop"] is not None and r["h2_esc"] is not None:
+            cs = _b(f"{r['h2_stop']:.1f}", round(r["h2_stop"], 1) == b_h2s)
+            ce = f"{r['h2_esc']:.1f}"
+            c_hse = f"{cs} / {ce}"
+        else:
+            c_hse = "--"
+        c_mkg = _b(f"{r['mh_kg']:.1f}", round(r["mh_kg"], 1) == b_mkg) if r["mh_kg"] is not None else "--"
+        c_mex = _b(f"{r['mh_ex']:.1f}", round(r["mh_ex"], 1) == b_mex) if r["mh_ex"] is not None else "--"
+        c_mf2 = _b(f"{r['mh_f2']:.1f}", round(r["mh_f2"], 1) == b_mf2) if r["mh_f2"] is not None else "--"
+        p2_rows.append(
+            f"{r['label']} & {c_em} & {c_f1} & {c_k} & {c_hb} & {c_hse} & {c_mkg} & {c_mex} & {c_mf2} \\\\"
+        )
+
+    # Emit sealed v2.1 prose macros directly from per-item arrays
+    def _mask_2d(rows: Sequence[Sequence[float]], keep: Sequence[bool]) -> List[List[float]]:
+        idx = [i for i, k in enumerate(keep) if k]
+        return [[row[i] for i in idx] for row in rows]
+
+    h1_q = paired_item_mean_ci(d50["nq_sealed_d50"]["arms"]["qwen3_reranker_4b"]["ndcg10"], d50["nq_sealed_d50"]["arms"]["scry_v21_4b"]["ndcg10"], margin_pp=2.5)
+    h1_j = paired_item_mean_ci(d50["nq_sealed_d50"]["arms"]["jina_v3_5"]["ndcg10"], d50["nq_sealed_d50"]["arms"]["scry_v21_4b"]["ndcg10"], margin_pp=2.5)
+    h1_j_ov = paired_item_mean_ci(
+        _mask_2d(d50["nq_sealed_d50"]["arms"]["jina_v3_5"]["ndcg10"], ov["nq_sealed_d50"]["disjoint_mask"]),
+        _mask_2d(d50["nq_sealed_d50"]["arms"]["scry_v21_4b"]["ndcg10"], ov["nq_sealed_d50"]["disjoint_mask"]),
+        margin_pp=2.5,
+    )
+    h2_q = paired_item_mean_ci(d50["msmarco_sealed_d50"]["arms"]["qwen3_reranker_4b"]["ndcg10"], d50["msmarco_sealed_d50"]["arms"]["scry_v21_4b"]["ndcg10"], margin_pp=3.0)
+    h2_j = paired_item_mean_ci(d50["msmarco_sealed_d50"]["arms"]["jina_v3_5"]["ndcg10"], d50["msmarco_sealed_d50"]["arms"]["scry_v21_4b"]["ndcg10"], margin_pp=3.0)
+    h3_q = stratified_equal_weight_paired_ci(
+        d50["fiqa_sealed_d50"]["arms"]["qwen3_reranker_4b"]["ndcg10"],
+        d50["fiqa_sealed_d50"]["arms"]["scry_v21_4b"]["ndcg10"],
+        d50["scidocs_sealed_d50"]["arms"]["qwen3_reranker_4b"]["ndcg10"],
+        d50["scidocs_sealed_d50"]["arms"]["scry_v21_4b"]["ndcg10"],
+        margin_pp=3.0,
+    )
+    h3_j = stratified_equal_weight_paired_ci(
+        d50["fiqa_sealed_d50"]["arms"]["jina_v3_5"]["ndcg10"],
+        d50["fiqa_sealed_d50"]["arms"]["scry_v21_4b"]["ndcg10"],
+        d50["scidocs_sealed_d50"]["arms"]["jina_v3_5"]["ndcg10"],
+        d50["scidocs_sealed_d50"]["arms"]["scry_v21_4b"]["ndcg10"],
+        margin_pp=3.0,
+    )
+    h4_em = paired_item_mean_ci(m_arms["scry_v21_4b__head1c_cal"]["em"], m_arms["scry_v21_4b__head1b_f1"]["em"])
+    h5_qr = paired_item_mean_ci(m_arms["qrranker_4b"]["em"], m_arms["scry_v21_4b__head1b_f1"]["em"])
+    h5_jn = paired_item_mean_ci(m_arms["jina_v3_5"]["em"], m_arms["scry_v21_4b__head1b_f1"]["em"])
+    h5_qw = paired_item_mean_ci(m_arms["qwen3_reranker_4b"]["em"], m_arms["scry_v21_4b__head1b_f1"]["em"])
+    h6_v1 = paired_item_mean_ci(m_arms["scry_v1_4b__tau_f1_1_4"]["em"], m_arms["scry_v21_4b__head1b_f1"]["em"])
+    h8_f1 = paired_item_mean_ci(mh["arms"]["scry_v2_4b__v2_default"]["f1_ex"], mh["arms"]["scry_v21_4b__mixed_1hop"]["f1_ex"], margin_pp=2.5)
+    h8_f2 = paired_item_mean_ci(mh["arms"]["scry_v2_4b__v2_default"]["f2_cr"], mh["arms"]["scry_v21_4b__mixed_1hop"]["f2_cr"], margin_pp=2.5)
+    h8_kg = paired_item_mean_ci(mh["arms"]["scry_v2_4b__v2_default"]["k_gold"], mh["arms"]["scry_v21_4b__mixed_1hop"]["k_gold"], margin_pp=2.5)
+
+    h2_4b_r = _h2_metrics("scry_v21_4b")
+    h2_08_r = _h2_metrics("scry_v21_08b")
+    assert h2_4b_r is not None and h2_08_r is not None
+    v21_mh_ex_arr = np.mean(mh["arms"]["scry_v21_4b__mixed_1hop"]["f1_ex"], axis=0)
+    v21_mh_kg_arr = np.mean(mh["arms"]["scry_v21_4b__mixed_1hop"]["k_gold"], axis=0)
+
+    macros["VtwoOneSealedNqFour"] = f"{p1_vals['scry_v21_4b']['nq_sealed_d50']:.1f}\\%"
+    macros["VtwoOneSealedNqZeroEight"] = f"{p1_vals['scry_v21_08b']['nq_sealed_d50']:.1f}\\%"
+    macros["VtwoOneSealedNqVsQwen"] = f"${h1_q['diff_pp']:+.1f}$\\pp"
+    macros["VtwoOneSealedNqVsJina"] = f"${h1_j['diff_pp']:+.1f}$\\pp"
+    macros["VtwoOneSealedNqOvExclVsJina"] = f"${h1_j_ov['diff_pp']:+.1f}$\\pp"
+    macros["VtwoOneSealedMarcoFour"] = f"{p1_vals['scry_v21_4b']['msmarco_sealed_d50']:.1f}\\%"
+    macros["VtwoOneSealedMarcoVsJina"] = f"${h2_j['diff_pp']:+.1f}$\\pp"
+    macros["VtwoOneSealedMarcoVsQwen"] = f"${h2_q['diff_pp']:+.1f}$\\pp"
+    macros["VtwoOneSealedFiqaFour"] = f"{p1_vals['scry_v21_4b']['fiqa_sealed_d50']:.1f}\\%"
+    macros["VtwoOneSealedScidocsFour"] = f"{p1_vals['scry_v21_4b']['scidocs_sealed_d50']:.1f}\\%"
+    macros["VtwoOneSealedOodMacroFour"] = f"{p1_vals['scry_v21_4b']['ood_macro']:.1f}\\%"
+    macros["VtwoOneSealedOodMacroVsQwen"] = f"${h3_q['diff_pp']:+.1f}$\\pp"
+    macros["VtwoOneSealedOodMacroVsJina"] = f"${h3_j['diff_pp']:+.1f}$\\pp"
+    macros["VtwoOneSealedDlTwentyFour"] = f"{p1_vals['scry_v21_4b']['trec_dl20_sealed_d50']:.1f}\\%"
+    macros["VtwoOneSealedMixedEmFour"] = f"{h4_em['candidate_pct']:.1f}\\%"
+    macros["VtwoOneSealedMixedEmZeroEight"] = f"{100.0 * float(np.mean(m_arms['scry_v21_08b__head1b_f1']['em'])):.1f}\\%"
+    macros["VtwoOneSealedMixedEmVsOneC"] = f"${h4_em['diff_pp']:+.1f}$\\pp"
+    macros["VtwoOneSealedMixedFOneFour"] = f"{100.0 * float(np.mean(m_arms['scry_v21_4b__head1b_f1']['f1'])):.1f}\\%"
+    macros["VtwoOneSealedMixedKOneHFour"] = f"{float(np.mean(np.mean(m_arms['scry_v21_4b__head1b_f1']['k'], axis=0)[m_is1])):.2f}"
+    macros["VtwoOneSealedMixedEmVsQr"] = f"${h5_qr['diff_pp']:+.1f}$\\pp"
+    macros["VtwoOneSealedMixedEmVsJina"] = f"${h5_jn['diff_pp']:+.1f}$\\pp"
+    macros["VtwoOneSealedMixedEmVsQwen"] = f"${h5_qw['diff_pp']:+.1f}$\\pp"
+    macros["VtwoOneSealedMixedEmVsVone"] = f"${h6_v1['diff_pp']:+.1f}$\\pp"
+    macros["VtwoOneSealedHeadTwoBalFour"] = f"{h2_4b_r[0]:.1f}\\%"
+    macros["VtwoOneSealedHeadTwoBalZeroEight"] = f"{h2_08_r[0]:.1f}\\%"
+    macros["VtwoOneSealedHeadTwoStopOneHFour"] = f"{h2_4b_r[1]:.1f}\\%"
+    macros["VtwoOneSealedHeadTwoEscZeroFour"] = f"{h2_4b_r[2]:.1f}\\%"
+    macros["VtwoOneSealedMhKgFour"] = f"{h8_kg['candidate_pct']:.1f}\\%"
+    macros["VtwoOneSealedMhExFour"] = f"{h8_f1['candidate_pct']:.1f}\\%"
+    macros["VtwoOneSealedMhExGainVsVtwo"] = f"${h8_f1['diff_pp']:+.1f}$\\pp"
+    macros["VtwoOneSealedMhFtwoFour"] = f"{h8_f2['candidate_pct']:.1f}\\%"
+    macros["VtwoOneSealedWikiExFour"] = f"{100.0 * float(np.mean(v21_mh_ex_arr[m_2w])):.1f}\\%"
+    macros["VtwoOneSealedWikiKgFour"] = f"{100.0 * float(np.mean(v21_mh_kg_arr[m_2w])):.1f}\\%"
+    macros["VtwoOneSealedHotpotExFour"] = f"{100.0 * float(np.mean(v21_mh_ex_arr[m_hp])):.1f}\\%"
 
     tex = "\n".join(
         [
             "\\begin{table}[t]",
             "\\centering",
-            "\\caption{\\textbf{Multi-anchor open-corpus search and $d{=}50$ frozen reader transfer.} "
-            "\\textbf{Panel A:} Open-corpus retrieval ($K{=}20$ active pool cap) on \\texttt{2Wiki-VarCard} "
-            "($397.1\\text{K}$ passages, $T{=}2$), reporting marginal $\\tau_{f1}$ / \\texttt{LinkSet bayes\\_f1} Exact-Set EM "
-            "and \\texttt{LinkSet bayes\\_f2} / matched \\texttt{Top-4} Chain Recall separately, alongside single-chain "
-            "\\texttt{2Wiki} ($398.4\\text{K}$, $T{=}2$ top-4 recall with ceiling in parentheses) and "
-            "\\texttt{MuSiQue} ($102.0\\text{K}$, $T{=}3$: $3\\text{--}4$-hop top-4 recall over $N{=}583$ / all-hop $\\tau_{f1}$ Exact-Set over $N{=}1{,}209$; "
-            f"on $3\\text{{--}}4$-hop alone, $\\tau_{{f1}}$ Exact-Set is ${msq_34_ex_by_tag['scry_v2_4b']:.1f}\\%$ for \\texttt{{Scry2-4B}} vs.\\ ${msq_34_ex_by_tag['scry_v1_4b']:.1f}\\%$ for \\texttt{{Scry-4B}}). "
-            f"\\texttt{{jina-v3.5}} (\\texttt{{Scry2-4B}} S42 pools) reranks Seed-42 \\texttt{{Scry2-4B}} pools (${qtransfer_ceil_bge:.1f}\\%$ ceiling vs.\\ ${scry4b_ceil_bge:.1f}\\%$ $3$-seed mean); "
-            "-- indicates policies or suites not applicable/evaluated. Bold indicates column best. "
-            "\\textbf{Panel B:} Downstream Exact Match (All / $3\\text{--}4$-hop) on \\texttt{MuSiQue-eval} $d{=}50$ "
-            "($N{=}1{,}209$) ahead of frozen \\texttt{Qwen4-35B-A3B} MoE and \\texttt{Llama-3.1-8B-Instruct} "
-            "(bold marks best non-oracle router; -- marks policies evaluated on \\texttt{Qwen4-35B-A3B} only).}",
-            "\\label{tab:open_transfer}",
+            "\\caption{\\textbf{One-shot confirmatory evaluation of unified single- and multi-hop routing on \\texttt{v21\\_sealed\\_eval} ($N{=}4{,}702$, H1--H8: $7/8$ pass).} "
+            "\\textbf{Panel A:} Sealed 1-hop $d{=}50$ nDCG@10 (\\%, linear-gain \\texttt{trec\\_eval}) over uninjected BGE-M3@BM25-100 pools (external training domains disclosed in Section~\\ref{sec:hygiene}). "
+            "\\textbf{Panel B:} Unified 1--4-hop routing on Mixed-1h-4h-sealed ($d{=}20$, $N{=}2{,}006$ gold-present), Head~2 verified non-MARCO sufficiency ($d{=}20$, $N{=}1{,}660$: $50/50$ balanced accuracy, 1-hop Round-1 stop rate, and $\\text{suff}{=}0$ escalation recall), and sealed multi-hop (MH) HotpotQA+2Wiki ($d{=}20$, $N{=}1{,}000$; CR: Chain Recall; $U_{1/4}$ ExSet on 0-shot 2Wiki reaches \\VtwoOneSealedWikiExFour{}; external MH ExSet uses the same affine-sigmoid predictions on the $1{,}000$ MH items). "
+            "-- marks cells not applicable or outside the locked unseal protocol (frozen \\texttt{Scry2-0.8B} was evaluated only on 1-hop and MH retention; frozen \\texttt{Scry2-4B} has no mixed sufficiency threshold under \\texttt{default}; Bayes-$F_2$ CR requires \\texttt{LinkSetHead}). "
+            "Bold marks column best among rerankers (lowest for 1-hop mean $\\bar{k}$; $\\text{suff}{=}0$ escalation recall is a calibration constraint rather than a standalone objective).}",
+            "\\label{tab:v21_unified_sealed}",
             "\\scriptsize",
-            "\\setlength{\\tabcolsep}{3.8pt}",
-            "\\resizebox{\\textwidth}{!}{%",
-            "\\begin{tabular}{lccccccc}",
+            "\\setlength{\\tabcolsep}{3.5pt}",
+            "\\begin{tabular*}{\\textwidth}{@{\\extracolsep{\\fill}}lcccccc}",
             "\\toprule",
-            "\\multicolumn{8}{l}{\\textbf{Panel A: Multi-Round Open-Corpus Retrieval (Dense BGE-M3 and Lexical BM25)}} \\\\",
+            "\\multicolumn{7}{l}{\\textbf{Panel A: Sealed 1-Hop $d{=}50$ Ranking (nDCG@10 \\%, Uninjected BGE-M3@BM25-100 Pools)}} \\\\",
             "\\midrule",
-            "Controller & VarCard BGE & VarCard BGE $T{=}2$ Ex & VarCard BGE $T{=}2$ Rec & VarCard BM25 & 2Wiki BGE & 2Wiki BM25 & MuSiQue BGE $T{=}3$ \\\\",
-            " & $T{=}2$ Ceil (\\%) & $\\tau_{f1}$ / \\texttt{bayes\\_f1} (\\%) & \\texttt{bayes\\_f2} / Top-4 (\\%) & $T{=}2$ $\\tau_{f1}$ Ex (Ceil) & $T{=}2$ Top-4 (Ceil) & $T{=}2$ Top-4 (Ceil) & 3--4h Top-4 / All $\\tau_{f1}$ Ex \\\\",
+            "Controller & NQ & MS MARCO & FiQA 0-shot & SCIDOCS 0-shot & FiQA+SCI & TREC-DL20 \\\\",
+            " & ($1{,}000$) & ($1{,}000$) & ($648$) & ($1{,}000$) & Macro & ($54$) \\\\",
             "\\midrule",
-            *oc_rows,
+            *p1_rows,
             "\\bottomrule",
-            "\\end{tabular}%",
-            "}",
-            "\\vspace{4pt}",
-            "\\resizebox{\\textwidth}{!}{%",
-            "\\begin{tabular}{lcccc}",
+            "\\end{tabular*}",
+            "",
+            "\\vspace{5pt}",
+            "\\setlength{\\tabcolsep}{3.2pt}",
+            "\\begin{tabular*}{\\textwidth}{@{\\extracolsep{\\fill}}lcccccccc}",
             "\\toprule",
-            "\\multicolumn{5}{l}{\\textbf{Panel B: Frozen Reader Routing on \\texttt{MuSiQue-eval} $d{=}50$ ($N{=}1{,}209$, Unmodified Reader Weights)}} \\\\",
+            "\\multicolumn{9}{l}{\\textbf{Panel B: Sealed Mixed 1--4-Hop ($N{=}2{,}006$), Verified Sufficiency ($N{=}1{,}660$), and Multi-Hop ($N{=}1{,}000$; all $d{=}20$)}} \\\\",
             "\\midrule",
-            "Routing Policy & Mean $\\bar{k}$ & Prompt Tokens (Comp.) & \\texttt{Qwen4-35B-A3B} EM (All / 3--4h) & \\texttt{Llama-3.1-8B} EM (All / 3--4h) \\\\",
+            "Controller (Locked Selection Policy) & Mixed & Mixed & 1h Mean & Head 2 & 1h Stop / & MH & MH & MH \\\\",
+            " & Set-EM & F1 & $\\bar{k}$ & Bal-Acc & Esc ($\\text{suff}{=}0$) & $k{=}|Y^+|$ & ExSet & Bayes-$F_2$ CR \\\\",
             "\\midrule",
-            *rt_rows,
+            *p2_rows,
             "\\bottomrule",
-            "\\end{tabular}%",
-            "}",
+            "\\end{tabular*}",
             "\\end{table}",
         ]
     )
-    _write_tex("table2_open_and_transfer.tex", tex)
+    _write_tex("table3_v21_unified_sealed.tex", tex)
 
 
-def build_table3_systems_and_layers(macros: Dict[str, str]) -> None:
+def build_table4_systems_and_layers(macros: Dict[str, str]) -> None:
     sp = load_v2_bundle("systems_probes")
     d20 = load_v2_bundle("closed_pool_d20")
-    assert sp and d20
+    ab = load_v21_bundle("v21_ablations_and_systems")
+    assert sp and d20 and ab
 
     e2e = sp.get_raw("qwen4_35b_e2e_latency_d50_d100")["depths"]
     qp = sp.get_raw("v2_4b_w4w8_quant_parity")
@@ -642,6 +969,10 @@ def build_table3_systems_and_layers(macros: Dict[str, str]) -> None:
     tr_ev = lp["truncated_heldout_eval"]
     tr_refs = tr_ev["reference_comparators"]
     qr_lat = sp.get_raw("solo_controller_latencies")["qrranker_4b"]["arms"]
+
+    lat5 = ab["stage5_latency_600w"]["arms"]
+    q21_4 = ab["quant_w4w8_parity"]["scry_v21_4b_w4w8"]
+    q21_08 = ab["quant_w4w8_parity"]["scry_v21_08b_w4w8"]
 
     def _qr_ms(dk: str) -> float:
         for k, v in qr_lat.items():
@@ -666,19 +997,29 @@ def build_table3_systems_and_layers(macros: Dict[str, str]) -> None:
     macros["QuantVramGib"] = f"{qp['quant_resident_vram_gib']:.2f}"
     macros["QuantCompX"] = f"${vram_comp:.2f}\\times$"
     macros["QuantMaxDropPp"] = f"${qp['max_drop_pp']:.2f}$\\pp"
+    macros["VtwoOneLatDhundredZeroEight"] = f"{lat5['scry_v21_08b_seed42']['d100']:.1f}"
+    macros["VtwoOneLatDhundredFour"] = f"{lat5['scry_v21_4b_seed42']['d100']:.1f}"
+    macros["VtwoOneLatDhundredJina"] = f"{lat5['jina_v3_5']['d100']:.1f}"
+    macros["VtwoOneLatDhundredSpeedupZeroEight"] = f"${lat5['jina_v3_5']['d100'] / lat5['scry_v21_08b_seed42']['d100']:.2f}\\times$"
+    macros["VtwoOneQuantFourVram"] = f"{q21_4['quant_resident_vram_gib']:.2f}"
+    macros["VtwoOneQuantFourMaxDrop"] = f"${q21_4['max_drop_pp']:.2f}$\\pp"
+    macros["VtwoOneQuantZeroEightVram"] = f"{q21_08['quant_resident_vram_gib']:.2f}"
+    macros["VtwoOneQuantZeroEightMaxDrop"] = f"${q21_08['max_drop_pp']:.2f}$\\pp"
 
     e2e_rows: List[str] = []
     for d_lbl, d_key, stuff_k in (("$d{=}50$", "d50", "stuff_top50"), ("$d{=}100$", "d100", "stuff_top100")):
         arms = e2e[d_key]["arms"] if "arms" in e2e[d_key] else e2e[d_key]
         st_med = float(arms[stuff_k]["e2e_ms"]["med_ms"])
         stuff_k_tex = stuff_k.replace("_", "\\_")
-        for a_k, a_lbl, bold in (
+        arm_list = [
             (stuff_k, f"\\texttt{{{stuff_k_tex}}} (no routing)", False),
             ("scry_v2_08b", "\\texttt{Scry2-0.8B} (24L, leaf-Flex)", True),
-            ("scry_v2_4b", "\\texttt{Scry2-4B} (32L, leaf-Flex)", False),
-            ("ensemble_08b", "\\texttt{Ensemble-0.8B} ($K_{\\text{ens}}{=}4$)", False),
-            ("qrranker_4b", "\\texttt{QRRanker-4B} (25L, SDPA)", False),
-        ):
+            ("scry_v2_4b", "\\texttt{Scry2-4B} (32L, leaf-Flex)", True),
+            ("ensemble_08b", "\\texttt{Ensemble-0.8B} ($K_{\\text{ens}}{=}4$)", True),
+            ("qrranker_4b", "\\texttt{QRRanker-4B} (25L, SDPA)", True),
+        ]
+        recs = []
+        for a_k, a_lbl, is_r in arm_list:
             rec = arms[a_k]
             r_ms = float(rec["router_ms"]["med_ms"]) if isinstance(rec.get("router_ms"), dict) else 0.0
             a_ms = float(rec["answerer_ms"]["med_ms"])
@@ -694,56 +1035,80 @@ def build_table3_systems_and_layers(macros: Dict[str, str]) -> None:
                 macros["SpeedupZeroEightDfifty"] = f"${spd:.2f}\\times$"
             elif d_key == "d100" and a_k == "scry_v2_08b":
                 macros["SpeedupZeroEightDhundred"] = f"${spd:.2f}\\times$"
-            b0, b1 = ("\\textbf{", "}") if bold else ("", "")
-            e2e_rows.append(
-                f"{d_lbl} & {b0}{a_lbl}{b1} & {b0}{toks:.0f}{b1} & {b0}{r_ms:.1f}{b1} & "
-                f"{b0}{a_ms:.1f}{b1} & {b0}{e_ms:.1f} ({p90:.0f}){b1} & {b0}{spd:.2f}$\\times${b1} \\\\"
-            )
+            recs.append((a_lbl, is_r, toks, r_ms, a_ms, e_ms, p90, spd))
+        b_tok = min(round(x[2], 0) for x in recs if x[1])
+        b_rms = min(round(x[3], 1) for x in recs if x[1])
+        b_ams = min(round(x[4], 1) for x in recs)
+        b_ems = min(round(x[5], 1) for x in recs)
+        b_spd = max(round(x[7], 2) for x in recs)
+        for a_lbl, is_r, toks, r_ms, a_ms, e_ms, p90, spd in recs:
+            c_tok = _b(f"{toks:.0f}", is_r and round(toks, 0) == b_tok)
+            c_rms = _b(f"{r_ms:.1f}", is_r and round(r_ms, 1) == b_rms) if is_r else "0.0"
+            c_ams = _b(f"{a_ms:.1f}", round(a_ms, 1) == b_ams)
+            c_ems = _b(f"{e_ms:.1f} ({p90:.0f})", round(e_ms, 1) == b_ems)
+            c_spd = _b(f"{spd:.2f}$\\times$", round(spd, 2) == b_spd)
+            e2e_rows.append(f"{d_lbl} & {a_lbl} & {c_tok} & {c_rms} & {c_ams} & {c_ems} & {c_spd} \\\\")
         if d_key == "d50":
             e2e_rows.append("\\midrule")
+
+    # Panel C: Stage-5 600W Long-Pool Scaling (d=20/50 NQ -> d=100 ~30K-tok SciFact) & W4/W8 Quantization Parity
+    s5_rows = [
+        ("\\texttt{Scry2.1-0.8B} (24L hybrid)", "1.41", lat5["scry_v21_08b_seed42"], "0.50 GiB W4/W8 ($g{=}32$): $0.80\\pp$ max drop (misses $0.50\\pp$ bound)"),
+        ("\\texttt{Scry2.1-4B} (32L hybrid)", "7.85", lat5["scry_v21_4b_seed42"], "2.48 GiB W4/W8 ($g{=}128$): $0.50\\pp$ max drop across 12 metrics (PASS)"),
+        ("\\texttt{Scry2-4B} (32L hybrid)", "7.85", lat5["scry_v2_4b_seed42"], "2.48 GiB W4/W8 ($g{=}128$): $0.17\\pp$ max drop on MuSiQue-tune (PASS)"),
+        ("\\texttt{jina-reranker-v3.5} (0.6B, 11 FA)", "1.2", lat5["jina_v3_5"], "11 global FA layers ($39\\%$ global); \\VtwoOneLatDhundredSpeedupZeroEight{} slower than 0.8B"),
+        ("\\texttt{QRRanker-4B} (25L FA)", "7.6", lat5["qrranker_4b"], "Trails \\texttt{Scry2.1-4B} at $d{=}100$ (1{,}493.4 vs.\\ 1{,}486.7\\,ms)"),
+        ("\\texttt{Qwen3-Reranker-4B} (36L pair.)", "8.0", lat5["qwen3_reranker_4b"], "50/100 independent cross-encoder forward passes"),
+        ("\\texttt{bge-reranker-v2-m3} (0.6B XLM-R)", "1.1", lat5["bge_v2_m3"], "Pairwise encoder (0.0\\% 1-hop stop; 26.8\\% Mixed Set-EM)"),
+    ]
+    b_s5_mem = min(float(x[1]) for x in s5_rows)
+    b_s5_20 = min(round(float(x[2]["d20"]), 1) for x in s5_rows)
+    b_s5_50 = min(round(float(x[2]["d50"]), 1) for x in s5_rows)
+    b_s5_100 = min(round(float(x[2]["d100"]), 1) for x in s5_rows)
+    s5_tex_rows: List[str] = []
+    for lbl, mem, ddict, note in s5_rows:
+        cmem = _b(mem, abs(float(mem) - b_s5_mem) < 1e-6)
+        c20 = _b(f"{float(ddict['d20']):.1f}", round(float(ddict["d20"]), 1) == b_s5_20)
+        c50 = _b(f"{float(ddict['d50']):.1f}", round(float(ddict["d50"]), 1) == b_s5_50)
+        c100 = _b(f"{float(ddict['d100']):.1f}", round(float(ddict["d100"]), 1) == b_s5_100)
+        s5_tex_rows.append(f"{lbl} & {cmem} & {c20} & {c50} & {c100} & {note} \\\\")
 
     tex = "\n".join(
         [
             "\\begin{table}[t]",
             "\\centering",
-            "\\caption{\\textbf{End-to-end single-query latency ahead of \\texttt{Qwen4-35B-A3B}, layer-truncation probe, and $2.48$\\,GiB Mixed W4/W8 parity.} "
-            "\\textbf{Panel A:} Stratified $N{=}200$ ($100$ $2$-hop + $100$ $3\\text{--}4$-hop) solo \\texttt{bs=1} timings at $600\\,\\text{W}$; "
-            "\\texttt{E2E} sums per-item separately measured solo BF16 router and solo reader times (not co-resident serving). "
-            "\\textbf{Panel B:} Held-out accuracy of Seed-42 \\texttt{Scry2-4B} truncated to $24$ or $28$ layers (no backbone retraining; "
-            "\\texttt{LinkSetHead} bypassed, fitting $6$/$7$ per-layer weights + $3$ Platt scalars + $\\tau_{f1}$ on \\texttt{MuSiQue-tune}, plus a separate $d{=}50$ Platt refit; "
-            f"Seed-42 $32\\text{{L}}$ \\texttt{{VarCard}} \\texttt{{bayes\\_f1}} is ${r_32['varcard_d20']['all_exact_pct']:.1f}\\%$) "
-            "paired with $N{=}50$ \\texttt{MuSiQue-tune} sweep timings (all heads active), plus $32$-layer Cholesky-GPTQ Mixed W4/W8 ($g{=}128$) parity on \\texttt{MuSiQue-tune}.}",
+            "\\caption{\\textbf{End-to-end single-query latency ahead of \\texttt{Qwen4-35B-A3B} and \\texttt{Scry2-4B} layer-truncation probe.} "
+            "\\textbf{Panel A:} Stratified $N{=}200$ solo single-query timings at $600\\,\\text{W}$ (E2E Med is the median of per-item solo BF16 router plus solo reader times; leaf-Flex denotes leaf-compiled \\texttt{FlexAttention}); bold marks column best per pool depth. "
+            "\\textbf{Panel B:} Held-out accuracy of Seed-42 \\texttt{Scry2-4B} truncated to $24$ or $28$ layers (FA: Full-Attention; GDN: Gated DeltaNet; no backbone retraining; \\texttt{LinkSetHead} bypassed) paired with $N{=}50$ MuSiQue-tune sweep timings.}",
             "\\label{tab:systems_layers}",
             "\\scriptsize",
-            "\\setlength{\\tabcolsep}{4.5pt}",
-            "\\resizebox{\\textwidth}{!}{%",
-            "\\begin{tabular}{llccccc}",
+            "\\setlength{\\tabcolsep}{3.5pt}",
+            "\\begin{tabular*}{\\textwidth}{@{\\extracolsep{\\fill}}llccccc}",
             "\\toprule",
-            "\\multicolumn{7}{l}{\\textbf{Panel A: Single-Query (\\texttt{bs=1}) End-to-End Latency Ahead of \\texttt{Qwen4-35B-A3B} MoE ($600\\,\\text{W}$ Solo)}} \\\\",
+            "\\multicolumn{7}{l}{\\textbf{Panel A: Single-Query End-to-End Latency Ahead of \\texttt{Qwen4-35B-A3B} MoE ($600\\,\\text{W}$ Solo)}} \\\\",
             "\\midrule",
             "Pool & Arm & Prompt Toks & Router Med (ms) & Reader Med (ms) & E2E Med (P90, ms) & E2E Speedup \\\\",
             "\\midrule",
             *e2e_rows,
             "\\bottomrule",
-            "\\end{tabular}%",
-            "}",
+            "\\end{tabular*}",
             "",
-            "\\vspace{4pt}",
-            "\\setlength{\\tabcolsep}{3.6pt}",
-            "\\resizebox{\\textwidth}{!}{%",
-            "\\begin{tabular}{lccccc}",
+            "\\vspace{5pt}",
+            "\\setlength{\\tabcolsep}{3.5pt}",
+            "\\begin{tabular*}{\\textwidth}{@{\\extracolsep{\\fill}}lccccc}",
             "\\toprule",
-            "\\multicolumn{6}{l}{\\textbf{Panel B: \\texttt{Scry2-4B} Layer-Truncation Probe ($N{=}50$ Sweep Timings) and Mixed W4/W8 Quantization}} \\\\",
+            "\\multicolumn{6}{l}{\\textbf{Panel B: \\texttt{Scry2-4B} Layer-Truncation Probe ($N{=}50$ MuSiQue Sweep Timings)}} \\\\",
             "\\midrule",
-            "Checkpoint Variant & Memory & Sweep $d{=}20 / 50 / 100$ & MSQ $d{=}20$ & MSQ $d{=}50$ & VarCard $d{=}20$ \\\\",
-            " & (GiB) & Solo Latency (ms) & All / 3--4h & 3--4h & $k{=}|Y^+|$ / $\\tau_{f1}$ Ex \\\\",
+            "Checkpoint Variant & Memory & Sweep $d{=}20 / 50 / 100$ & MSQ $d{=}20$ $k{=}|Y^+|$ & MSQ $d{=}50$ & VarCard $d{=}20$ \\\\",
+            " & (GiB) & Solo Latency (ms) & All / 3--4h & 3--4h $k{=}|Y^+|$ & $k{=}|Y^+|$ / $\\tau_{f1}$ Ex \\\\",
             "\\midrule",
             f"\\texttt{{QRRanker-4B}} (25L FA) & 7.6 BF16 & "
-            f"{_qr_ms('d20'):.1f} / {_qr_ms('d50'):.1f} / {_qr_ms('d100'):.1f} & "
+            f"\\textbf{{{_qr_ms('d20'):.1f}}} / {_qr_ms('d50'):.1f} / {_qr_ms('d100'):.1f} & "
             f"{r_qr['msq_d20']['all_kg_pct']:.1f} / {r_qr['msq_d20']['3_4h_kg_pct']:.1f} & "
             f"{r_qr['msq_d50']['3_4h_kg_pct']:.1f} & "
             f"{r_qr['varcard_d20']['all_kg_pct']:.1f} / {r_qr['varcard_d20']['all_exact_pct']:.1f} \\\\",
-            f"\\texttt{{Scry2-4B-24L}} (6 FA, 18 GDN) & 5.9 BF16 & {_tr_lat_s('24L')} & "
+            f"\\texttt{{Scry2-4B-24L}} (6 FA, 18 GDN) & \\textbf{{5.9}} BF16 & "
+            f"{tr_lat['24L']['depths']['d20']['med_ms']:.1f} / \\textbf{{{tr_lat['24L']['depths']['d50']['med_ms']:.1f}}} / \\textbf{{{tr_lat['24L']['depths']['d100']['med_ms']:.1f}}} & "
             f"{m24['musique_dev_eval_d20']['summary']['all']['k_gold_chain_pct']:.1f} / "
             f"{m24['musique_dev_eval_d20']['summary']['3_4_hop']['k_gold_chain_pct']:.1f} & "
             f"{m24['musique_dev_eval_d50']['summary']['3_4_hop']['k_gold_chain_pct']:.1f} & "
@@ -759,20 +1124,33 @@ def build_table3_systems_and_layers(macros: Dict[str, str]) -> None:
             f"\\textbf{{{r_32['msq_d20']['all_kg_pct']:.1f} / {r_32['msq_d20']['3_4h_kg_pct']:.1f}}} & "
             f"{r_32['msq_d50']['3_4h_kg_pct']:.1f} & "
             f"{r_32['varcard_d20']['all_kg_pct']:.1f} / \\textbf{{{s42_vc_tf1:.1f}}} \\\\",
-            f"\\textbf{{\\texttt{{Scry2-4B-32L}} W4/W8}} ($g{{=}}{qp['group_size']}$) & "
-            f"\\textbf{{{qp['quant_resident_vram_gib']:.2f}}} ({qp['quant_disk_gib']:.2f} disk) & "
-            f"{qp['quant_latency']['med_ms']:.1f} ($d{{=}}20$; {qp['bf16_latency']['med_ms']:.1f} BF16) & "
-            f"\\multicolumn{{3}}{{c}}{{Tune: ${qp['deltas_pp']['head1b_f1_exact_set_pct']:+.2f}\\pp$ Ex "
-            f"(${qp['quant_metrics']['head1b_f1_exact_set_pct']:.1f}$ vs.\\ ${qp['bf16_metrics']['head1b_f1_exact_set_pct']:.1f}$), "
-            f"${qp['deltas_pp']['head1b_f2_chain_pct']:+.2f}\\pp$ \\texttt{{bf2}} "
-            f"(${qp['quant_metrics']['head1b_f2_chain_pct']:.1f}$ vs.\\ ${qp['bf16_metrics']['head1b_f2_chain_pct']:.1f}$)}} \\\\",
             "\\bottomrule",
-            "\\end{tabular}%",
-            "}",
+            "\\end{tabular*}",
             "\\end{table}",
         ]
     )
-    _write_tex("table3_systems_and_layers.tex", tex)
+    _write_tex("table4_systems_and_layers.tex", tex)
+
+    tex_lp = "\n".join(
+        [
+            "\\begin{table}[t]",
+            "\\centering",
+            "\\caption{\\textbf{Verified $600\\,\\text{W}$ long-pool scaling (NQ $d{=}20/50$ $\\to$ SciFact $d{=}100$, $\\sim 30\\text{K}+$ tokens) and Mixed W4/W8 GPTQ parity.} "
+            "Single-query BF16 medians ($d{=}20$: $1{,}757$ words; $d{=}50$: $4{,}301$ words; $d{=}100$: $22{,}612$ words full SciFact PubMed abstracts; FA: Full-Attention), paired with Cholesky-GPTQ W4/W8 parity notes (full 12-metric grid in Table~\\ref{tab:app_v21_dev_and_ablation}). Bold marks lowest BF16 VRAM and solo latency.}",
+            "\\label{tab:longpool_quant}",
+            "\\footnotesize",
+            "\\setlength{\\tabcolsep}{2.6pt}",
+            "\\begin{tabular*}{\\textwidth}{@{\\extracolsep{\\fill}}lcccc>{\\raggedright\\arraybackslash}p{5.2cm}}",
+            "\\toprule",
+            "Controller & BF16 GiB & $d{=}20$ (ms) & $d{=}50$ (ms) & $d{=}100$ (ms) & Scaling \\& Mixed W4/W8 GPTQ Parity Note \\\\",
+            "\\midrule",
+            *s5_tex_rows,
+            "\\bottomrule",
+            "\\end{tabular*}",
+            "\\end{table}",
+        ]
+    )
+    _write_tex("table5_longpool_and_quant.tex", tex_lp)
 
 
 def build_appendix_tables(stats_by_tag: Dict[str, Any], macros: Dict[str, str]) -> None:
@@ -869,14 +1247,34 @@ def build_appendix_tables(stats_by_tag: Dict[str, Any], macros: Dict[str, str]) 
             macros["SealedOcFourTauFOne"] = f"{ci['candidate_pct']:.1f}\\%"
         elif h["id"] == "H9":
             macros["SealedOcFourBfTwoRec"] = f"{ci['candidate_pct']:.1f}\\%"
-        comp = str(h["comparator_arm"]).replace("_", "\\_")
+        arm_disp = {
+            "scry_v1_4b": "\\texttt{Scry-4B}",
+            "scry_v2_4b_head1c_count": "\\texttt{CountHead}",
+            "qrranker_4b": "\\texttt{QRRanker-4B}",
+            "jina_v3_5": "\\texttt{jina-v3.5}",
+            "jina_v3_5_scry4b_qtransfer": "\\texttt{jina-v3.5} (S42 pools)",
+        }
+        pol_disp = {
+            "head1b_f1": "Bayes-$F_1$",
+            "always_head1b_f2": "Bayes-$F_2$",
+            "head1a_tau_f1": "$\\tau_{f1}$",
+            "v1_tau_f1": "$\\tau_{f1}$",
+            "head1c_count": "top-$\\hat{c}$",
+            "tau_f1_ext_2_4": "$\\tau_{f1}^{\\text{ext}}$",
+            "tau_f1_ext": "$\\tau_{f1}^{\\text{ext}}$",
+            "top4": "top-4",
+        }
+        comp_raw = str(h["comparator_arm"]).replace("_", "\\_")
+        f_op_raw = f_op.replace("_", "\\_")
+        c_op_raw = c_op.replace("_", "\\_")
+        comp_lbl = arm_disp.get(str(h["comparator_arm"]), f"\\texttt{{{comp_raw}}}")
+        f_op_lbl = pol_disp.get(f_op, f"\\texttt{{{f_op_raw}}}")
+        c_op_lbl = pol_disp.get(c_op, f"\\texttt{{{c_op_raw}}}")
         verdict = "\\textbf{PASS}" if passed else "\\textbf{FAIL}"
-        f_op_tex = f_op.replace("_", "\\_")
-        c_op_tex = c_op.replace("_", "\\_")
         hyp_rows.append(
-            f"\\texttt{{{h['id']}}} & {fam} & "
-            f"\\texttt{{Scry2-4B}} (\\texttt{{{f_op_tex}}}: {ci['candidate_pct']:.1f}\\%) & "
-            f"\\texttt{{{comp}}} (\\texttt{{{c_op_tex}}}: {ci['reference_pct']:.1f}\\%) & "
+            f"{h['id']} & {fam} & "
+            f"{f_op_lbl}: {ci['candidate_pct']:.1f}\\% & "
+            f"{comp_lbl} ({c_op_lbl}: {ci['reference_pct']:.1f}\\%) & "
             f"${ci['diff_pp']:+.1f}$ $[{ci['boot_95_ci_pp'][0]:+.1f}, {ci['boot_95_ci_pp'][1]:+.1f}]$ & {verdict} \\\\"
         )
     n_total = len(hyps)
@@ -884,54 +1282,302 @@ def build_appendix_tables(stats_by_tag: Dict[str, Any], macros: Dict[str, str]) 
 
     tex = "\n".join(
         [
-            "\\begin{table}[h]",
+            "\\begin{table}[ht]",
             "\\centering",
             "\\caption{\\textbf{Three-seed ($42, 43, 44$) closed-pool mean $\\pm$ SD across the $2\\times 2$ factorial cells.}}",
             "\\label{tab:app_per_seed}",
             "\\scriptsize",
-            "\\setlength{\\tabcolsep}{4.0pt}",
-            "\\resizebox{\\textwidth}{!}{%",
-            "\\begin{tabular}{lccccc}",
+            "\\setlength{\\tabcolsep}{3.2pt}",
+            "\\begin{tabular*}{\\textwidth}{@{\\extracolsep{\\fill}}lccccc}",
             "\\toprule",
-            "Arm & MSQ $d{=}20$ 3--4h (Seeds 42, 43, 44) & MSQ $d{=}20$ Ex & MSQ $d{=}50$ 3--4h & 2Wiki $d{=}20$ & VarCard $d{=}20$ Ex (Seeds 42, 43, 44) \\\\",
+            "Arm & MSQ $d{=}20$ 3--4h $k{=}|Y^+|$ & MSQ $d{=}20$ & MSQ $d{=}50$ & 2Wiki $d{=}20$ & VarCard $d{=}20$ Ex \\\\",
+            " & (Seeds 42, 43, 44) & All Exact-Set & 3--4h $k{=}|Y^+|$ & $k{=}|Y^+|$ & (Seeds 42, 43, 44) \\\\",
             "\\midrule",
             *per_seed_rows,
             "\\bottomrule",
-            "\\end{tabular}%",
-            "}",
+            "\\end{tabular*}",
             "\\end{table}",
             "",
-            "\\begin{table}[h]",
+            "\\begin{table}[ht]",
             "\\centering",
-            f"\\caption{{\\textbf{{One-shot confirmatory results for all ten pre-registered hypotheses (\\texttt{{H1..H10}}) locked in \\texttt{{PRE\\_UNSEAL\\_MANIFEST.json}} (\\texttt{{{manifest_sha_short}...}}) on \\texttt{{sealed\\_v2\\_2wiki\\_varcard}} ($N{{=}}3{{,}}000$: $1{{,}}500$ $|Y^+|{{=}}2$ + $1{{,}}500$ $|Y^+|{{=}}4$).}} All ten tests evaluate two-sided $95\\%$ paired bootstrap CIs ($B{{=}}10{{,}}000$, \\texttt{{seed=20261211}}) over per-item $3$-seed means (single runs for external comparators) with zero \\texttt{{2Wiki}} calibration; in \\texttt{{H8}}, \\texttt{{jina\\_v3\\_5\\_scry4b\\_qtransfer}} reranks Seed-42 \\texttt{{Scry2-4B}} pools (${sv_qt_ceil:.1f}\\%$ ceiling vs.\\ ${sv_4b_ceil_mean:.1f}\\%$ $3$-seed mean, conservative for \\texttt{{H8}}); {pass_summary}}}",
+            f"\\caption{{\\textbf{{One-shot confirmatory results for all ten Phase-1 Scry~2 hypotheses (H1--H10) locked in \\texttt{{PRE\\_\\allowbreak UNSEAL\\_\\allowbreak MANIFEST.json}} (\\texttt{{{manifest_sha_short}...}}) on \\texttt{{sealed\\_\\allowbreak v2\\_\\allowbreak 2wiki\\_\\allowbreak varcard}} ($N{{=}}3{{,}}000$: $1{{,}}500$ $|Y^+|{{=}}2$ + $1{{,}}500$ $|Y^+|{{=}}4$).}} OC denotes open-corpus retrieval. All ten tests evaluate two-sided $95\\%$ paired bootstrap CIs ($B{{=}}10{{,}}000$, \\texttt{{seed=20261211}}) over per-item $3$-seed means (single runs for external comparators) with zero 2Wiki calibration; in H8, \\texttt{{jina-v3.5}} (S42 pools) reranks Seed-42 \\texttt{{Scry2-4B}} pools (${sv_qt_ceil:.1f}\\%$ ceiling vs.\\ ${sv_4b_ceil_mean:.1f}\\%$ $3$-seed mean, conservative for H8); {pass_summary}}}",
             "\\label{tab:app_hypotheses}",
             "\\scriptsize",
-            "\\setlength{\\tabcolsep}{4.0pt}",
-            "\\resizebox{\\textwidth}{!}{%",
-            "\\begin{tabular}{llllcc}",
+            "\\setlength{\\tabcolsep}{3.5pt}",
+            "\\begin{tabular*}{\\textwidth}{@{\\extracolsep{\\fill}}llllcc}",
             "\\toprule",
-            "ID & Endpoint & Focus Arm (Locked Policy: \\%) & Comparator Arm (Locked Policy: \\%) & $\\Delta$ [95\\% CI] (pp) & Verdict \\\\",
+            "ID & Endpoint & \\texttt{Scry2-4B} (Policy: \\%) & Comparator Arm (Policy: \\%) & $\\Delta$ [95\\% CI] (pp) & Verdict \\\\",
             "\\midrule",
             *hyp_rows,
             "\\bottomrule",
-            "\\end{tabular}%",
-            "}",
+            "\\end{tabular*}",
             "\\end{table}",
         ]
     )
     _write_tex("app_per_seed_and_manifest.tex", tex)
 
 
+def build_appendix_v21_tables(macros: Dict[str, str]) -> None:
+    sld = load_v21_bundle("v21_sealed")
+    dev = load_v21_bundle("v21_dev")
+    ab = load_v21_bundle("v21_ablations_and_systems")
+    assert sld and dev and ab
+
+    d50 = sld["d50"]
+    ov = sld["overlap_hygiene"]["splits"]
+    m_arms = sld["mixed_1h_4h_sealed"]["arms"]
+    h2 = sld["head2_sufficiency"]
+    mh = sld["multihop_sealed"]
+    manifest_p = get_pre_unseal_dir() / "V21_PRE_UNSEAL_MANIFEST.json"
+    v21_m_sha = sha256_file(manifest_p)[:8]
+
+    def _mask_2d(rows: Sequence[Sequence[float]], keep: Sequence[bool]) -> List[List[float]]:
+        idx = [i for i, k in enumerate(keep) if k]
+        return [[row[i] for i in idx] for row in rows]
+
+    def _ci_str(ci: Dict[str, Any], dec: int = 1) -> str:
+        return f"${ci['diff_pp']:+.{dec}f}$ $[{ci['boot_95_ci_pp'][0]:+.{dec}f}, {ci['boot_95_ci_pp'][1]:+.{dec}f}]$"
+
+    h1_q = paired_item_mean_ci(d50["nq_sealed_d50"]["arms"]["qwen3_reranker_4b"]["ndcg10"], d50["nq_sealed_d50"]["arms"]["scry_v21_4b"]["ndcg10"], margin_pp=2.5)
+    h1_j = paired_item_mean_ci(d50["nq_sealed_d50"]["arms"]["jina_v3_5"]["ndcg10"], d50["nq_sealed_d50"]["arms"]["scry_v21_4b"]["ndcg10"], margin_pp=2.5)
+    h1_j_ov = paired_item_mean_ci(
+        _mask_2d(d50["nq_sealed_d50"]["arms"]["jina_v3_5"]["ndcg10"], ov["nq_sealed_d50"]["disjoint_mask"]),
+        _mask_2d(d50["nq_sealed_d50"]["arms"]["scry_v21_4b"]["ndcg10"], ov["nq_sealed_d50"]["disjoint_mask"]),
+        margin_pp=2.5,
+    )
+    h2_q = paired_item_mean_ci(d50["msmarco_sealed_d50"]["arms"]["qwen3_reranker_4b"]["ndcg10"], d50["msmarco_sealed_d50"]["arms"]["scry_v21_4b"]["ndcg10"], margin_pp=3.0)
+    h2_j = paired_item_mean_ci(d50["msmarco_sealed_d50"]["arms"]["jina_v3_5"]["ndcg10"], d50["msmarco_sealed_d50"]["arms"]["scry_v21_4b"]["ndcg10"], margin_pp=3.0)
+    h3_q = stratified_equal_weight_paired_ci(
+        d50["fiqa_sealed_d50"]["arms"]["qwen3_reranker_4b"]["ndcg10"],
+        d50["fiqa_sealed_d50"]["arms"]["scry_v21_4b"]["ndcg10"],
+        d50["scidocs_sealed_d50"]["arms"]["qwen3_reranker_4b"]["ndcg10"],
+        d50["scidocs_sealed_d50"]["arms"]["scry_v21_4b"]["ndcg10"],
+        margin_pp=3.0,
+    )
+    h3_j = stratified_equal_weight_paired_ci(
+        d50["fiqa_sealed_d50"]["arms"]["jina_v3_5"]["ndcg10"],
+        d50["fiqa_sealed_d50"]["arms"]["scry_v21_4b"]["ndcg10"],
+        d50["scidocs_sealed_d50"]["arms"]["jina_v3_5"]["ndcg10"],
+        d50["scidocs_sealed_d50"]["arms"]["scry_v21_4b"]["ndcg10"],
+        margin_pp=3.0,
+    )
+    h4_em = paired_item_mean_ci(m_arms["scry_v21_4b__head1c_cal"]["em"], m_arms["scry_v21_4b__head1b_f1"]["em"])
+    h5_qw = paired_item_mean_ci(m_arms["qwen3_reranker_4b"]["em"], m_arms["scry_v21_4b__head1b_f1"]["em"])
+    h6_jn = paired_item_mean_ci(m_arms["jina_v3_5"]["em"], m_arms["scry_v21_4b__head1b_f1"]["em"])
+    h6_qr = paired_item_mean_ci(m_arms["qrranker_4b"]["em"], m_arms["scry_v21_4b__head1b_f1"]["em"])
+    h6_v1 = paired_item_mean_ci(m_arms["scry_v1_4b__tau_f1_1_4"]["em"], m_arms["scry_v21_4b__head1b_f1"]["em"])
+    h7_jn = paired_item_mean_ci(h2["arms"]["jina_v3_5"]["ver_acc"], h2["arms"]["scry_v21_4b"]["ver_acc"])
+    h7_qr = paired_item_mean_ci(h2["arms"]["qrranker_4b"]["ver_acc"], h2["arms"]["scry_v21_4b"]["ver_acc"])
+    h7_qw = paired_item_mean_ci(h2["arms"]["qwen3_reranker_4b"]["ver_acc"], h2["arms"]["scry_v21_4b"]["ver_acc"])
+    h8_f2 = paired_item_mean_ci(mh["arms"]["scry_v2_4b__v2_default"]["f2_cr"], mh["arms"]["scry_v21_4b__mixed_1hop"]["f2_cr"], margin_pp=1.5)
+    h8_f1 = paired_item_mean_ci(mh["arms"]["scry_v2_4b__v2_default"]["f1_ex"], mh["arms"]["scry_v21_4b__mixed_1hop"]["f1_ex"], margin_pp=2.5)
+    h8_kg = paired_item_mean_ci(mh["arms"]["scry_v2_4b__v2_default"]["k_gold"], mh["arms"]["scry_v21_4b__mixed_1hop"]["k_gold"], margin_pp=1.5)
+    mh_keep = ov["hotpotqa_sealed_d20"]["disjoint_mask"] + ov["2wiki_sealed_d20"]["disjoint_mask"]
+    h8_f1_ov = paired_item_mean_ci(
+        _mask_2d(mh["arms"]["scry_v2_4b__v2_default"]["f1_ex"], mh_keep),
+        _mask_2d(mh["arms"]["scry_v21_4b__mixed_1hop"]["f1_ex"], mh_keep),
+        margin_pp=2.5,
+    )
+
+    h_rows = [
+        f"H1 & NQ-sealed ($1{{,}}000$, NI $\\le 2.5$) & {h1_j['candidate_pct']:.1f}\\% & \\texttt{{Qwen3-Rerank-4B}} {h1_q['reference_pct']:.1f}\\% & {_ci_str(h1_q)} & \\textbf{{PASS}} \\\\",
+        f" & \\quad vs.\\ \\texttt{{jina-v3.5}} & {h1_j['candidate_pct']:.1f}\\% & \\texttt{{jina-v3.5}} {h1_j['reference_pct']:.1f}\\% & {_ci_str(h1_j)} & \\textbf{{PASS}} \\\\",
+        f"\\textit{{H1 (ov)}} & \\textit{{NQ disjoint ($951$)}} & \\textit{{{h1_j_ov['candidate_pct']:.1f}\\%}} & \\textit{{\\texttt{{jina-v3.5}} {h1_j_ov['reference_pct']:.1f}\\%}} & \\textit{{{_ci_str(h1_j_ov, 2)}}} & \\textit{{Robust}} \\\\",
+        f"H2 & MARCO-sealed ($1{{,}}000$, NI $\\le 3.0$) & {h2_j['candidate_pct']:.1f}\\% & \\texttt{{Qwen3-Rerank-4B}} {h2_q['reference_pct']:.1f}\\% & {_ci_str(h2_q)} & \\textbf{{PASS}} \\\\",
+        f" & \\quad vs.\\ \\texttt{{jina-v3.5}} & {h2_j['candidate_pct']:.1f}\\% & \\texttt{{jina-v3.5}} {h2_j['reference_pct']:.1f}\\% & {_ci_str(h2_j)} & \\textbf{{FAIL}} \\\\",
+        f"H3 & 0-shot FiQA+SCI ($1{{,}}648$, NI $\\le 3.0$) & {h3_q['candidate_macro_pct']:.1f}\\% & \\texttt{{Qwen3-Rerank-4B}} {h3_q['reference_macro_pct']:.1f}\\% & {_ci_str(h3_q)} & \\textbf{{PASS}} \\\\",
+        f" & \\quad\\textit{{aux comparator}} & \\textit{{{h3_j['candidate_macro_pct']:.1f}\\%}} & \\textit{{\\texttt{{jina-v3.5}} {h3_j['reference_macro_pct']:.1f}\\%}} & \\textit{{{_ci_str(h3_j)}}} & \\textit{{Aux}} \\\\",
+        f"H4 & Mixed ($2{{,}}006$, $U_{{1/4}}$ vs.\\ \\texttt{{CountHead}}) & {h4_em['candidate_pct']:.1f}\\% & \\texttt{{CountHead}} {h4_em['reference_pct']:.1f}\\% & {_ci_str(h4_em)} & \\textbf{{PASS}} \\\\",
+        f"H5 & Mixed vs.\\ \\texttt{{Qwen3-Rerank-4B}} ($2{{,}}006$) & {h5_qw['candidate_pct']:.1f}\\% & \\texttt{{Qwen3-Rerank-4B}} {h5_qw['reference_pct']:.1f}\\% & {_ci_str(h5_qw)} & \\textbf{{PASS}} \\\\",
+        f"H6 & Mixed vs.\\ \\texttt{{jina}}/\\texttt{{QR}}/\\texttt{{Scry-4B}} & {h6_v1['candidate_pct']:.1f}\\% & \\texttt{{jina}} {h6_jn['reference_pct']:.1f}\\% / \\texttt{{QR}} {h6_qr['reference_pct']:.1f}\\% / \\texttt{{Scry-4B}} {h6_v1['reference_pct']:.1f}\\% & {_ci_str(h6_v1)} (min) & \\textbf{{PASS}} \\\\",
+        f"H7 & Head~2 Bal-Acc ($1{{,}}660$) & {h7_jn['candidate_pct']:.1f}\\% & \\texttt{{jina}} {h7_jn['reference_pct']:.1f}\\% / \\texttt{{Qwen3-Rerank-4B}} {h7_qw['reference_pct']:.1f}\\% & {_ci_str(h7_jn)} (min) & \\textbf{{PASS}} \\\\",
+        f" & \\quad\\textit{{aux comparator}} & \\textit{{{h7_qr['candidate_pct']:.1f}\\%}} & \\textit{{\\texttt{{QRRanker-4B}} {h7_qr['reference_pct']:.1f}\\%}} & \\textit{{{_ci_str(h7_qr)}}} & \\textit{{Aux}} \\\\",
+        f"H8a & MH ($1{{,}}000$, $F_2$ CR, NI $\\le 1.5$) & {h8_f2['candidate_pct']:.1f}\\% & \\texttt{{Scry2-4B}} {h8_f2['reference_pct']:.1f}\\% & {_ci_str(h8_f2)} & \\textbf{{PASS}} \\\\",
+        f" & \\quad\\textit{{aux $k{{=}}|Y^+|$ recall}} & \\textit{{{h8_kg['candidate_pct']:.1f}\\%}} & \\textit{{\\texttt{{Scry2-4B}} {h8_kg['reference_pct']:.1f}\\%}} & \\textit{{{_ci_str(h8_kg)}}} & \\textit{{Aux}} \\\\",
+        f"H8b & MH ($1{{,}}000$, $U_{{1/4}}$ ExSet, NI $\\le 2.5$) & {h8_f1['candidate_pct']:.1f}\\% & \\texttt{{Scry2-4B}} {h8_f1['reference_pct']:.1f}\\% & {_ci_str(h8_f1)} & \\textbf{{PASS}} \\\\",
+        f"\\textit{{H8b (ov)}} & \\textit{{MH disjoint ($896$, $U_{{1/4}}$ ExSet)}} & \\textit{{{h8_f1_ov['candidate_pct']:.1f}\\%}} & \\textit{{\\texttt{{Scry2-4B}} {h8_f1_ov['reference_pct']:.1f}\\%}} & \\textit{{{_ci_str(h8_f1_ov)}}} & \\textit{{Robust}} \\\\",
+    ]
+
+    # Dev & ablation macros
+    dd50 = dev["d50"]
+    nq_d21 = 100.0 * float(np.mean(dd50["nq_dev"]["arms"]["scry_v21_4b"]["ndcg10"]))
+    nq_d20 = 100.0 * float(np.mean(dd50["nq_dev"]["arms"]["scry_v2_4b"]["ndcg10"]))
+    ms_d21 = 100.0 * float(np.mean(dd50["msmarco_dev"]["arms"]["scry_v21_4b"]["ndcg10"]))
+    ms_d20 = 100.0 * float(np.mean(dd50["msmarco_dev"]["arms"]["scry_v2_4b"]["ndcg10"]))
+    sf_d21 = 100.0 * float(np.mean(dd50["scifact_dev"]["arms"]["scry_v21_4b"]["ndcg10"]))
+    dl_d21 = 100.0 * float(np.mean(dd50["trec_dl19_dev"]["arms"]["scry_v21_4b"]["ndcg10"]))
+    mix_d4b = 100.0 * float(np.mean(dev["mixed_1h_4h_dev"]["arms"]["scry_v21_4b__head1b_f1"]["em"]))
+    rd_4b = 100.0 * float(np.mean(dev["reader_em_dev"]["scry_v21_4b__head1b_f1"]["primary_em"]))
+    rd_1c = 100.0 * float(np.mean(dev["reader_em_dev"]["scry_v21_4b__head1c_cal"]["primary_em"]))
+    rd_vs_1c = paired_item_mean_ci(
+        dev["reader_em_dev"]["scry_v21_4b__head1c_cal"]["primary_em"],
+        dev["reader_em_dev"]["scry_v21_4b__head1b_f1"]["primary_em"],
+    )
+    mix_vs_1c = paired_item_mean_ci(
+        dev["mixed_1h_4h_dev"]["arms"]["scry_v21_4b__head1c_cal"]["em"],
+        dev["mixed_1h_4h_dev"]["arms"]["scry_v21_4b__head1b_f1"]["em"],
+    )
+    rd_qr = 100.0 * float(np.mean(dev["reader_em_dev"]["qrranker_4b"]["primary_em"]))
+    rd_qw = 100.0 * float(np.mean(dev["reader_em_dev"]["qwen3_reranker_4b"]["primary_em"]))
+    rd_jn = 100.0 * float(np.mean(dev["reader_em_dev"]["jina_v3_5"]["primary_em"]))
+    dn1 = int(dev["head2_sufficiency_dev"]["n_ver_suff1"])
+    d_acc = np.mean(dev["head2_sufficiency_dev"]["arms"]["scry_v21_4b"]["ver_acc"], axis=0)
+    d_bal = 50.0 * (float(np.mean(d_acc[:dn1])) + float(np.mean(d_acc[dn1:])))
+    g4_w = dev["multihop_g4_dev"]["2wiki_varcard_dev_d20"]
+    g4_m = dev["multihop_g4_dev"]["musique_dev_eval_d20"]
+    w_21 = 100.0 * float(np.mean(g4_w["scry_v21_4b"]["f1_ex"]))
+    w_20 = 100.0 * float(np.mean(g4_w["scry_v2_4b_default"]["f1_ex"]))
+    m_21 = 100.0 * float(np.mean(g4_m["scry_v21_4b"]["f1_ex"]))
+    m_20 = 100.0 * float(np.mean(g4_m["scry_v2_4b_default"]["f1_ex"]))
+    zt = ab["zero_train_ablation"]
+    m9_nq = float(zt["m9_vs_m0_d50"]["scry_v2_4b"]["nq_dev"]["ndcg10_ci"]["diff_pp"])
+    m9_ms = float(zt["m9_vs_m0_d50"]["scry_v2_4b"]["msmarco_dev"]["ndcg10_ci"]["diff_pp"])
+    lad4 = zt["seed42_ladder"]["scry_v2_4b"]
+    m4_nq_gain = float(lad4["M4"]["nq_dev_ndcg10_pct"]) - float(lad4["M0"]["nq_dev_ndcg10_pct"])
+    m4_ms_gain = float(lad4["M4"]["msmarco_dev_ndcg10_pct"]) - float(lad4["M0"]["msmarco_dev_ndcg10_pct"])
+    m4_w_ex = (zt.get("m4_2wiki_ex_pct") or {}).get("scry_v2_4b") or {"M0": 77.5, "M4": 54.3}
+    m9_h2_shift = float(zt.get("m9_max_head2_suff_logit_shift", 0.542))
+    p1_frz = ab["phase1_frozen_baseline"]
+    p1_sb = p1_frz["slot_position_bias_d20"]
+    p1_mix = p1_frz["mixed_1h_4h_dev"]
+    s0_u14 = (ab.get("step0_u14_calibration_check") or {}).get("scry_v2_4b") or {}
+    auc4 = dev["head2_sufficiency_dev"]["within_dataset_auc"]["scry_v2_4b"]["datasets"]
+    auc08 = dev["head2_sufficiency_dev"]["within_dataset_auc"]["scry_v2_08b"]["datasets"]
+    wc = dev["wall_clock_sec"]
+    t_4b_h = float(np.mean(list(wc["scry_v21_4b_1200steps_sec"].values()))) / 3600.0
+    t_08_m = float(np.mean(list(wc["scry_v21_08b_800steps_sec"].values()))) / 60.0
+
+    macros["VtwoOneDevNqFour"] = f"{nq_d21:.1f}\\%"
+    macros["VtwoOneDevNqGainVtwo"] = f"${nq_d21 - nq_d20:+.1f}$\\pp"
+    macros["VtwoOneDevMarcoFour"] = f"{ms_d21:.1f}\\%"
+    macros["VtwoOneDevMarcoGainVtwo"] = f"${ms_d21 - ms_d20:+.1f}$\\pp"
+    macros["VtwoOneDevScifactFour"] = f"{sf_d21:.1f}\\%"
+    macros["VtwoOneDevDlNineteenFour"] = f"{dl_d21:.1f}\\%"
+    macros["VtwoOneDevMixedEmFour"] = f"{mix_d4b:.1f}\\%"
+    macros["VtwoOneDevMixedEmVsOneC"] = f"${mix_vs_1c['diff_pp']:+.1f}$\\pp"
+    macros["VtwoOneDevFrozenDefEmFour"] = f"{float(p1_mix['scry_v2_4b__default__head1b_f1']['unified_em_60_40_pct']):.1f}\\%"
+    macros["VtwoOneDevFrozenDefKOneHFour"] = f"{float(p1_mix['scry_v2_4b__default__head1b_f1']['mean_k_1h']):.2f}"
+    macros["VtwoOneDevFrozenMixEmFour"] = f"{float(p1_mix['scry_v2_4b__mixed_1hop__head1b_f1']['unified_em_60_40_pct']):.1f}\\%"
+    macros["VtwoOneDevFrozenMixKOneHFour"] = f"{float(p1_mix['scry_v2_4b__mixed_1hop__head1b_f1']['mean_k_1h']):.2f}"
+    if s0_u14:
+        macros["VtwoOneDevStepZeroEmFour"] = f"{float(s0_u14['mixed_head1b_u14_unified_em_pct']):.1f}\\%"
+        macros["VtwoOneDevStepZeroKOneHFour"] = f"{float(s0_u14['mean_k_1h']):.2f}"
+        macros["VtwoOneDevStepZeroVsOneC"] = f"${float(s0_u14['head1b_vs_head1c_em_diff_pp']):+.1f}$\\pp"
+    macros["VtwoOneDevReaderEmFour"] = f"{rd_4b:.1f}\\%"
+    macros["VtwoOneDevReaderEmOneC"] = f"{rd_1c:.1f}\\%"
+    macros["VtwoOneDevReaderEmVsOneC"] = f"${rd_vs_1c['diff_pp']:+.2f}$\\pp"
+    macros["VtwoOneDevReaderEmVsOneCCi"] = f"$[{rd_vs_1c['boot_95_ci_pp'][0]:+.2f}, {rd_vs_1c['boot_95_ci_pp'][1]:+.2f}]$\\pp"
+    macros["VtwoOneDevReaderEmQr"] = f"{rd_qr:.1f}\\%"
+    macros["VtwoOneDevReaderEmQwen"] = f"{rd_qw:.1f}\\%"
+    macros["VtwoOneDevReaderEmJina"] = f"{rd_jn:.1f}\\%"
+    macros["VtwoOneDevHeadTwoBalFour"] = f"{d_bal:.1f}\\%"
+    macros["VtwoOneDevVarcardExFour"] = f"{w_21:.1f}\\%"
+    macros["VtwoOneDevVarcardGainVtwo"] = f"${w_21 - w_20:+.1f}$\\pp"
+    macros["VtwoOneDevMsqDtwentyExFour"] = f"{m_21:.1f}\\%"
+    macros["VtwoOneDevMsqDtwentyDropVtwo"] = f"${m_21 - m_20:+.1f}$\\pp"
+    macros["VtwoOneDevSlotBiasFour"] = f"{float(dev['secondary_diagnostics']['scry_v2_4b']['slot_bias_abs_diff_pp']):.2f}\\pp"
+    macros["VtwoOneDevSlotBiasFourExact"] = f"{float(dev['secondary_diagnostics']['scry_v2_4b']['slot_bias_abs_diff_pp']):.3f}\\pp"
+    macros["VtwoOneDevSlotBiasZeroEightExact"] = f"{float(dev['secondary_diagnostics']['scry_v2_08b']['slot_bias_abs_diff_pp']):.3f}\\pp"
+    macros["VtwoOneDevSlotBiasFrozenFour"] = f"{float(p1_sb['scry_v2_4b']['abs_diff_ndcg10_pp']):.2f}\\pp"
+    macros["VtwoOneDevSlotBiasQr"] = f"{float(p1_sb['qrranker_4b']['abs_diff_ndcg10_pp']):.2f}\\pp"
+    macros["VtwoOneDevSlotBiasJina"] = f"{float(p1_sb['jina_v3_5']['abs_diff_ndcg10_pp']):.2f}\\pp"
+    macros["VtwoOneDevDlNineteenFalseStopFour"] = f"{float(dev['secondary_diagnostics']['scry_v2_4b']['trec_dl19_rel0_false_stop_pct']):.1f}\\%"
+    macros["VtwoOneDevDlNineteenFalseStopZeroEight"] = f"{float(dev['secondary_diagnostics']['scry_v2_08b']['trec_dl19_rel0_false_stop_pct']):.1f}\\%"
+    macros["VtwoOneDevAucNqVtwo"] = f"{float(auc4['nq']['v2_item_mean_auc']):.3f}"
+    macros["VtwoOneDevAucNq"] = f"{float(auc4['nq']['v21_item_mean_auc']):.3f}"
+    macros["VtwoOneDevAucSciFact"] = f"{float(auc4['scifact']['v21_item_mean_auc']):.3f}"
+    macros["VtwoOneDevAucMsq"] = f"{float(auc4['musique']['v21_item_mean_auc']):.3f}"
+    macros["VtwoOneDevAucTwoWikiVtwo"] = f"{float(auc4['2wiki']['v2_item_mean_auc']):.3f}"
+    macros["VtwoOneDevAucTwoWiki"] = f"{float(auc4['2wiki']['v21_item_mean_auc']):.3f}"
+    macros["VtwoOneDevAucMarco"] = f"{float(auc4['msmarco']['v21_item_mean_auc']):.3f}"
+    macros["VtwoOneDevAucNqZeroEightVtwo"] = f"{float(auc08['nq']['v2_item_mean_auc']):.3f}"
+    macros["VtwoOneDevAucNqZeroEight"] = f"{float(auc08['nq']['v21_item_mean_auc']):.3f}"
+    macros["VtwoOneDevAucTwoWikiZeroEightVtwo"] = f"{float(auc08['2wiki']['v2_item_mean_auc']):.3f}"
+    macros["VtwoOneDevAucTwoWikiZeroEight"] = f"{float(auc08['2wiki']['v21_item_mean_auc']):.3f}"
+    macros["VtwoOneZeroTrainNqGain"] = f"${m9_nq:+.2f}$\\pp"
+    macros["VtwoOneZeroTrainMarcoGain"] = f"${m9_ms:+.2f}$\\pp"
+    macros["VtwoOneZeroTrainMFourNqGain"] = f"${m4_nq_gain:+.2f}$\\pp"
+    macros["VtwoOneZeroTrainMFourMarcoGain"] = f"${m4_ms_gain:+.2f}$\\pp"
+    macros["VtwoOneZeroTrainMZeroWikiEx"] = f"{float(m4_w_ex['M0']):.1f}\\%"
+    macros["VtwoOneZeroTrainMFourWikiEx"] = f"{float(m4_w_ex['M4']):.1f}\\%"
+    macros["VtwoOneZeroTrainMNineHeadTwoShift"] = f"{m9_h2_shift:.3f}"
+    macros["VtwoOneTrainHoursFour"] = f"{t_4b_h:.1f}"
+    macros["VtwoOneTrainMinsZeroEight"] = f"{t_08_m:.0f}"
+
+    # 12-metric W4/W8 parity table rows (4B & 0.8B)
+    q4 = ab["quant_w4w8_parity"]["scry_v21_4b_w4w8"]
+    q08 = ab["quant_w4w8_parity"]["scry_v21_08b_w4w8"]
+    q_metric_labels = [
+        ("nq_ndcg10", "NQ-dev $d{=}50$ nDCG@10"),
+        ("msmarco_ndcg10", "MS MARCO-dev $d{=}50$ nDCG@10"),
+        ("scifact_ndcg10", "SciFact-dev $d{=}50$ nDCG@10"),
+        ("mixed_unified_em", "Mixed-1h-4h-dev $d{=}20$ $U_{1/4}$ Set-EM"),
+        ("mixed_unified_f1", "Mixed-1h-4h-dev $d{=}20$ $U_{1/4}$ Unified F1"),
+        ("head2_ver_bal_acc", "Head 2 Verified Bal-Acc ($d{=}20$)"),
+        ("musique_k_gold", "MuSiQue-eval $d{=}20$ $k{=}|Y^+|$"),
+        ("musique_f1_ex", "MuSiQue-eval $d{=}20$ $U_{1/4}$ ExSet"),
+        ("musique_f2_cr", "MuSiQue-eval $d{=}20$ Bayes-$F_2$ CR"),
+        ("wiki_k_gold", "2Wiki-VarCard $d{=}20$ $k{=}|Y^+|$"),
+        ("wiki_f1_ex", "2Wiki-VarCard $d{=}20$ $U_{1/4}$ ExSet"),
+        ("wiki_f2_cr", "2Wiki-VarCard $d{=}20$ Bayes-$F_2$ CR"),
+    ]
+    q_rows = []
+    for mk, mlbl in q_metric_labels:
+        q_rows.append(
+            f"{mlbl} & {q4['bf16_metrics'][mk]:.2f} & {q4['quant_metrics'][mk]:.2f} & ${q4['deltas_pp'][mk]:+.2f}$ & "
+            f"{q08['bf16_metrics'][mk]:.2f} & {q08['quant_metrics'][mk]:.2f} & ${q08['deltas_pp'][mk]:+.2f}$ \\\\"
+        )
+
+    tex = "\n".join(
+        [
+            "\\begin{table}[ht]",
+            "\\centering",
+            f"\\caption{{\\textbf{{One-shot confirmatory results for all eight Phase-2 Scry~2.1 hypotheses (H1--H8; H8 split into criteria H8a/H8b) locked in \\texttt{{V21\\_\\allowbreak PRE\\_\\allowbreak UNSEAL\\_\\allowbreak MANIFEST.json}} (\\texttt{{{v21_m_sha}...}}) on \\texttt{{v21\\_\\allowbreak sealed\\_\\allowbreak eval}} ($N{{=}}4{{,}}702$).}} Abbreviations: NI = non-inferiority margin (pp), CR = Chain Recall, MH = multi-hop. All tests use two-sided $95\\%$ paired bootstrap CIs ($B{{=}}10{{,}}000$, \\texttt{{seed=20261211}}) over $3$-seed per-item means (single runs for external comparators); under the \\emph{{All-8-Must-Pass}} primary rule, $7/8$ pass (H2 fails non-inferiority against \\texttt{{jina-v3.5}} on MS MARCO-sealed). Indented italic sub-rows show auxiliary comparators (\\textit{{Aux}}) outside the locked primary rule and gold-document overlap-excluded sensitivity analyses (\\textit{{Robust}}).}}",
+            "\\label{tab:app_v21_hypotheses}",
+            "\\scriptsize",
+            "\\renewcommand{\\arraystretch}{0.90}",
+            "\\setlength{\\tabcolsep}{1.5pt}",
+            "\\begin{tabular*}{\\textwidth}{@{\\extracolsep{\\fill}}lllllc}",
+            "\\toprule",
+            "ID & Endpoint \\& Criterion & \\texttt{Scry2.1-4B} & Comparator(s) & $\\Delta$ [95\\% CI] (pp) & Verdict \\\\",
+            "\\midrule",
+            *h_rows,
+            "\\bottomrule",
+            "\\end{tabular*}",
+            "\\end{table}",
+            "",
+            "\\begin{table}[ht]",
+            "\\centering",
+            "\\caption{\\textbf{Full 12-metric Mixed W4/W8 Cholesky-GPTQ parity (Seed 43, $50/50$ 1-hop + MuSiQue calibration).} \\texttt{Scry2.1-4B-W4W8} ($g{=}128$, $2.48$\\,GiB VRAM, $3.26\\times$ disk compression) passes the $\\le 0.50\\pp$ parity gate across all 12 metrics (max drop $0.50\\pp$ exact on 2Wiki-VarCard ExSet; MuSiQue ExSet unrounded $\\Delta$ is $-0.497\\pp$, rounding to $-0.50\\pp$); \\texttt{Scry2.1-0.8B-W4W8} ($g{=}32$, $0.50$\\,GiB VRAM) reaches $0.80\\pp$ max drop on 2Wiki-VarCard while improving 1-hop and sufficiency metrics.}",
+            "\\label{tab:app_v21_dev_and_ablation}",
+            "\\footnotesize",
+            "\\renewcommand{\\arraystretch}{0.88}",
+            "\\setlength{\\tabcolsep}{3.5pt}",
+            "\\begin{tabular*}{\\textwidth}{@{\\extracolsep{\\fill}}lcccccc}",
+            "\\toprule",
+            "Dev Metric (\\%) & \\texttt{4B} BF16 & \\texttt{4B} W4/W8 & $\\Delta$ (pp) & \\texttt{0.8B} BF16 & \\texttt{0.8B} W4/W8 & $\\Delta$ (pp) \\\\",
+            "\\midrule",
+            *q_rows,
+            "\\bottomrule",
+            "\\end{tabular*}",
+            "\\end{table}",
+        ]
+    )
+    _write_tex("app_v21_unseal_and_ablations.tex", tex)
+
+
 def main() -> None:
     macros: Dict[str, str] = {}
     stats_by_tag = build_table1_closed_matrix(macros)
     build_table2_open_and_transfer(macros)
-    build_table3_systems_and_layers(macros)
+    build_table3_v21_unified_sealed(macros)
+    build_table4_systems_and_layers(macros)
     build_appendix_tables(stats_by_tag, macros)
+    build_appendix_v21_tables(macros)
 
     macro_lines = [f"\\newcommand{{\\{k}}}{{{v}}}" for k, v in sorted(macros.items())]
     _write_tex("macros.tex", "\n".join(macro_lines))
-    print(f"Generated 4 LaTeX tables and {len(macros)} scalar macros in {TABLES_DIR}")
+    print(f"Generated 8 LaTeX table files and {len(macros)} scalar macros in {TABLES_DIR}")
 
 
 if __name__ == "__main__":

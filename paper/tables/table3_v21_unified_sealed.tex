@@ -1,0 +1,54 @@
+\begin{table}[t]
+\centering
+\caption{\textbf{One-shot confirmatory evaluation of unified single- and multi-hop routing on \texttt{v21\_sealed\_eval} ($N{=}4{,}702$, H1--H8: $7/8$ pass).} \textbf{Panel A:} Sealed 1-hop $d{=}50$ nDCG@10 (\%, linear-gain \texttt{trec\_eval}) over uninjected BGE-M3@BM25-100 pools (external training domains disclosed in Section~\ref{sec:hygiene}). \textbf{Panel B:} Unified 1--4-hop routing on Mixed-1h-4h-sealed ($d{=}20$, $N{=}2{,}006$ gold-present), Head~2 verified non-MARCO sufficiency ($d{=}20$, $N{=}1{,}660$: $50/50$ balanced accuracy, 1-hop Round-1 stop rate, and $\text{suff}{=}0$ escalation recall), and sealed multi-hop (MH) HotpotQA+2Wiki ($d{=}20$, $N{=}1{,}000$; CR: Chain Recall; $U_{1/4}$ ExSet on 0-shot 2Wiki reaches \VtwoOneSealedWikiExFour{}; external MH ExSet uses the same affine-sigmoid predictions on the $1{,}000$ MH items). -- marks cells not applicable or outside the locked unseal protocol (frozen \texttt{Scry2-0.8B} was evaluated only on 1-hop and MH retention; frozen \texttt{Scry2-4B} has no mixed sufficiency threshold under \texttt{default}; Bayes-$F_2$ CR requires \texttt{LinkSetHead}). Bold marks column best among rerankers (lowest for 1-hop mean $\bar{k}$; $\text{suff}{=}0$ escalation recall is a calibration constraint rather than a standalone objective).}
+\label{tab:v21_unified_sealed}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccccc}
+\toprule
+\multicolumn{7}{l}{\textbf{Panel A: Sealed 1-Hop $d{=}50$ Ranking (nDCG@10 \%, Uninjected BGE-M3@BM25-100 Pools)}} \\
+\midrule
+Controller & NQ & MS MARCO & FiQA 0-shot & SCIDOCS 0-shot & FiQA+SCI & TREC-DL20 \\
+ & ($1{,}000$) & ($1{,}000$) & ($648$) & ($1{,}000$) & Macro & ($54$) \\
+\midrule
+\texttt{Scry2.1-4B} (3-seed) & \textbf{63.4} & 37.8 & 40.6 & 20.1 & 30.4 & 65.1 \\
+\texttt{Scry2.1-0.8B} (3-seed) & 57.6 & 35.6 & 35.3 & 19.0 & 27.2 & 61.0 \\
+\texttt{Scry2-4B} (frozen, 3-seed) & 56.9 & 33.8 & 37.8 & 18.6 & 28.2 & 58.3 \\
+\texttt{Scry2-0.8B} (frozen, 3-seed) & 46.9 & 30.4 & 32.6 & 17.5 & 25.0 & 53.7 \\
+\texttt{Scry-4B} (causal, 3-seed) & 56.2 & 33.2 & 36.7 & 19.7 & 28.2 & 59.8 \\
+\midrule
+\texttt{jina-reranker-v3.5} (0.6B) & 62.4 & 40.3 & \textbf{41.9} & 21.6 & 31.7 & 69.2 \\
+\texttt{Qwen3-Reranker-4B} & 59.4 & 38.8 & \textbf{41.9} & \textbf{23.3} & \textbf{32.6} & \textbf{69.3} \\
+\texttt{bge-reranker-v2-m3} (0.6B) & 60.0 & \textbf{40.8} & 37.8 & 17.2 & 27.5 & 68.9 \\
+\texttt{QRRanker-4B} (25L) & 57.1 & 35.0 & 36.3 & 18.9 & 27.6 & 62.7 \\
+\midrule
+\texttt{BGE-M3} (Stage-1 pool order) & 54.9 & 35.8 & 37.2 & 17.5 & 27.3 & 64.2 \\
+\texttt{BM25} (Stage-1 lexical) & 30.0 & 22.9 & 24.7 & 15.6 & 20.2 & 49.9 \\
+\textit{Pool ceiling (uninjected top-50)} & \textit{74.8} & \textit{63.2} & \textit{54.7} & \textit{40.7} & \textit{47.7} & \textit{83.3} \\
+\bottomrule
+\end{tabular*}
+
+\vspace{5pt}
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccccccc}
+\toprule
+\multicolumn{9}{l}{\textbf{Panel B: Sealed Mixed 1--4-Hop ($N{=}2{,}006$), Verified Sufficiency ($N{=}1{,}660$), and Multi-Hop ($N{=}1{,}000$; all $d{=}20$)}} \\
+\midrule
+Controller (Locked Selection Policy) & Mixed & Mixed & 1h Mean & Head 2 & 1h Stop / & MH & MH & MH \\
+ & Set-EM & F1 & $\bar{k}$ & Bal-Acc & Esc ($\text{suff}{=}0$) & $k{=}|Y^+|$ & ExSet & Bayes-$F_2$ CR \\
+\midrule
+\texttt{Scry2.1-4B} (\texttt{LinkSet} $U_{1/4}$, 3-seed) & \textbf{74.3} & \textbf{78.4} & 1.19 & \textbf{79.7} & \textbf{44.0} / 85.7 & \textbf{95.9} & \textbf{91.9} & \textbf{96.3} \\
+\texttt{Scry2.1-4B} (\texttt{CountHead} prefix, 3-seed) & 69.6 & 77.4 & 1.05 & -- & -- & -- & 82.4 & -- \\
+\texttt{Scry2.1-0.8B} (\texttt{LinkSet} $U_{1/4}$, 3-seed) & 65.8 & 73.1 & 1.27 & 73.5 & 18.2 / 86.8 & 93.9 & 84.8 & 95.0 \\
+\texttt{Scry2.1-0.8B} (\texttt{CountHead} prefix, 3-seed) & 59.0 & 72.1 & 1.07 & -- & -- & -- & 70.8 & -- \\
+\texttt{Scry2-4B} (frozen \texttt{default}, 3-seed) & 55.2 & 73.5 & 2.01 & -- & -- & 95.0 & 83.7 & 95.9 \\
+\texttt{Scry2-0.8B} (frozen \texttt{default}, 3-seed) & -- & -- & -- & -- & -- & 91.5 & 81.7 & 95.3 \\
+\texttt{Scry-4B} (marginal $\tau_{f1}$, 3-seed) & 51.0 & 69.3 & 1.07 & -- & -- & -- & 53.7 & -- \\
+\midrule
+\texttt{QRRanker-4B} (affine sigmoid) & 37.4 & 58.5 & 1.07 & 52.5 & 7.9 / 91.8 & 78.5 & 31.2 & -- \\
+\texttt{jina-reranker-v3.5} (affine sigmoid) & 30.5 & 59.7 & 1.02 & 57.6 & 23.9 / 84.7 & 65.5 & 2.0 & -- \\
+\texttt{bge-reranker-v2-m3} (affine sigmoid) & 26.8 & 56.3 & \textbf{1.01} & 50.0 & 0.0 / 100.0 & 60.7 & 0.0 & -- \\
+\texttt{Qwen3-Reranker-4B} (affine sigmoid) & 26.5 & 55.9 & 1.02 & 50.0 & 0.0 / 100.0 & 57.5 & 0.4 & -- \\
+\bottomrule
+\end{tabular*}
+\end{table}

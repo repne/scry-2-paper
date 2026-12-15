@@ -1,0 +1,20 @@
+\begin{table}[t]
+\centering
+\caption{\textbf{Verified $600\,\text{W}$ long-pool scaling (NQ $d{=}20/50$ $\to$ SciFact $d{=}100$, $\sim 30\text{K}+$ tokens) and Mixed W4/W8 GPTQ parity.} Single-query BF16 medians ($d{=}20$: $1{,}757$ words; $d{=}50$: $4{,}301$ words; $d{=}100$: $22{,}612$ words full SciFact PubMed abstracts; FA: Full-Attention), paired with Cholesky-GPTQ W4/W8 parity notes (full 12-metric grid in Table~\ref{tab:app_v21_dev_and_ablation}). Bold marks lowest BF16 VRAM and solo latency.}
+\label{tab:longpool_quant}
+\footnotesize
+\setlength{\tabcolsep}{2.6pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccc>{\raggedright\arraybackslash}p{5.2cm}}
+\toprule
+Controller & BF16 GiB & $d{=}20$ (ms) & $d{=}50$ (ms) & $d{=}100$ (ms) & Scaling \& Mixed W4/W8 GPTQ Parity Note \\
+\midrule
+\texttt{Scry2.1-0.8B} (24L hybrid) & 1.41 & 30.0 & 72.1 & 511.4 & 0.50 GiB W4/W8 ($g{=}32$): $0.80\pp$ max drop (misses $0.50\pp$ bound) \\
+\texttt{Scry2.1-4B} (32L hybrid) & 7.85 & 84.3 & 230.9 & 1486.7 & 2.48 GiB W4/W8 ($g{=}128$): $0.50\pp$ max drop across 12 metrics (PASS) \\
+\texttt{Scry2-4B} (32L hybrid) & 7.85 & 86.7 & 236.4 & 1513.0 & 2.48 GiB W4/W8 ($g{=}128$): $0.17\pp$ max drop on MuSiQue-tune (PASS) \\
+\texttt{jina-reranker-v3.5} (0.6B, 11 FA) & 1.2 & 31.6 & 106.1 & 2052.9 & 11 global FA layers ($39\%$ global); \VtwoOneLatDhundredSpeedupZeroEight{} slower than 0.8B \\
+\texttt{QRRanker-4B} (25L FA) & 7.6 & 57.5 & 157.4 & 1493.4 & Trails \texttt{Scry2.1-4B} at $d{=}100$ (1{,}493.4 vs.\ 1{,}486.7\,ms) \\
+\texttt{Qwen3-Reranker-4B} (36L pair.) & 8.0 & 227.6 & 549.8 & 2391.0 & 50/100 independent cross-encoder forward passes \\
+\texttt{bge-reranker-v2-m3} (0.6B XLM-R) & \textbf{1.1} & \textbf{19.2} & \textbf{45.9} & \textbf{151.1} & Pairwise encoder (0.0\% 1-hop stop; 26.8\% Mixed Set-EM) \\
+\bottomrule
+\end{tabular*}
+\end{table}

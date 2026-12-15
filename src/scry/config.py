@@ -57,6 +57,10 @@ def get_calibration_dir() -> Path:
     return get_artifacts_dir() / "calibration"
 
 
+def get_v21_calibration_dir() -> Path:
+    return get_artifacts_dir() / "calibration_v21"
+
+
 def get_pre_unseal_dir() -> Path:
     return get_artifacts_dir() / "pre_unseal"
 
@@ -64,6 +68,12 @@ def get_pre_unseal_dir() -> Path:
 def get_v2_results_dir(subdir: Optional[str] = None) -> Path:
     env = os.environ.get("SCRY_RESULTS_DIR")
     base = Path(env).expanduser().resolve() if env else (get_artifacts_dir() / "v2_results")
+    return (base / subdir) if subdir else base
+
+
+def get_v21_results_dir(subdir: Optional[str] = None) -> Path:
+    env = os.environ.get("SCRY_V21_RESULTS_DIR")
+    base = Path(env).expanduser().resolve() if env else (get_artifacts_dir() / "v21_results")
     return (base / subdir) if subdir else base
 
 
@@ -76,6 +86,19 @@ def get_ckpt_dir(subdir: Optional[str] = None) -> Path:
 def get_data_cache_dir(subdir: Optional[str] = None) -> Path:
     env = os.environ.get("SCRY_DATA_CACHE")
     base = Path(env).expanduser().resolve() if env else (get_repo_root() / ".cache" / "scry")
+    out = (base / subdir) if subdir else base
+    out.mkdir(parents=True, exist_ok=True)
+    return out
+
+
+def get_v21_data_cache_dir(subdir: Optional[str] = None) -> Path:
+    """Resolve the Scry 2.1 raw/pool cache root under `SCRY_DATA_CACHE/v21` (with legacy `data_cache/v21` fallback)."""
+    legacy = get_repo_root() / "data_cache" / "v21"
+    if not os.environ.get("SCRY_DATA_CACHE") and legacy.is_dir():
+        out = (legacy / subdir) if subdir else legacy
+        out.mkdir(parents=True, exist_ok=True)
+        return out
+    base = get_data_cache_dir("v21")
     out = (base / subdir) if subdir else base
     out.mkdir(parents=True, exist_ok=True)
     return out

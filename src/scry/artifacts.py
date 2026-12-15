@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 from scry.config import (
     get_artifacts_dir,
     get_v2_results_dir,
+    get_v21_results_dir,
     sha256_file,
 )
 
@@ -111,6 +112,16 @@ def load_v2_bundle(bundle_name: str, optional: bool = False) -> Optional[V2Bundl
     with gzip.open(p, "rt", encoding="utf-8") as f:
         payload = json.load(f)
     return V2Bundle(payload)
+
+
+def load_v21_bundle(bundle_name: str, optional: bool = False) -> Optional[Dict[str, Any]]:
+    p = get_v21_results_dir() / f"{bundle_name}.json.gz"
+    if not p.exists():
+        if optional:
+            return None
+        raise FileNotFoundError(f"Scry v2.1 result bundle not found: {p}")
+    with gzip.open(p, "rt", encoding="utf-8") as f:
+        return json.load(f)
 
 
 def load_gold_answers() -> Dict[str, Dict[str, List[str]]]:

@@ -1,0 +1,22 @@
+\begin{table}[t]
+\centering
+\caption{\textbf{Multi-anchor open-corpus retrieval (dense \texttt{BGE-M3} and lexical BM25, $K{=}20$ active buffer cap).} 2Wiki-VarCard ($397.1\text{K}$ passages, $T{=}2$: $\tau_{f1}$ / Bayes-$F_1$ [BF1] Exact-Set EM and Bayes-$F_2$ [BF2] / Top-4 full-chain recall), single-chain 2Wiki ($398.4\text{K}$, $T{=}2$ Top-4 recall with pool ceiling in parentheses), and MuSiQue ($102.0\text{K}$, $T{=}3$: $3\text{--}4$-hop Top-4 recall over $N{=}583$ / all-hop $\tau_{f1}$ Exact-Set over $N{=}1{,}209$; $3\text{--}4$-hop $\tau_{f1}$ Exact-Set is $6.8\%$ for \texttt{Scry2-4B} vs.\ $7.1\%$ for \texttt{Scry-4B}). \texttt{jina-v3.5} (S42 pools) reranks Seed-42 \texttt{Scry2-4B} pools ($86.6\%$ vs.\ $85.2\%$ $3$-seed ceiling). -- marks \texttt{LinkSetHead}-only decoders (BF1/BF2) or splits omitted on the query-transfer control.}
+\label{tab:open_corpus}
+\scriptsize
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lccccccc}
+\toprule
+Controller & VarCard BGE & VarCard Ex & VarCard Rec & VarCard BM25 & 2Wiki BGE & 2Wiki BM25 & MSQ BGE $T{=}3$ \\
+ & $T{=}2$ Ceil & $\tau_{f1}$ / BF1 & BF2 / Top-4 & $\tau_{f1}$ (Ceil) & Top-4 (Ceil) & Top-4 (Ceil) & 3--4h Top4 / All Ex \\
+\midrule
+\texttt{Scry2-4B} (3-seed) & 85.2 & 65.7 / 56.0 & 70.8 / 75.5 & 51.5 (65.4) & 81.7 (87.6) & 62.6 (66.1) & \textbf{16.2} / \textbf{22.2} \\
+\texttt{Scry-4B} (3-seed) & \textbf{89.5} & 59.8 / -- & -- / \textbf{77.1} & 48.7 (65.7) & \textbf{82.6} (89.4) & \textbf{64.8} (66.9) & 16.1 / 21.9 \\
+\texttt{Scry2-0.8B} (3-seed) & 82.8 & \textbf{67.0} / \textbf{61.5} & \textbf{74.4} / 76.0 & \textbf{52.9} (62.8) & 75.6 (82.0) & 58.7 (62.1) & 12.3 / 16.7 \\
+\texttt{Scry-0.8B} (rebal, 3-seed) & 85.9 & 60.9 / -- & -- / 70.1 & 47.3 (64.2) & 72.2 (82.7) & 59.9 (62.7) & 11.4 / 15.4 \\
+\texttt{Scry-0.8B} (orig., 3-seed) & 79.9 & 57.7 / -- & -- / 67.8 & 47.6 (62.2) & 70.5 (81.2) & 59.1 (61.3) & 11.6 / 14.4 \\
+\texttt{QRRanker-4B} & 51.0 & 31.3 / -- & -- / 50.5 & 32.2 (49.9) & 49.0 (53.7) & 46.5 (50.0) & 7.9 / 11.2 \\
+\texttt{jina-v3.5} & 51.4 & 43.8 / -- & -- / 49.5 & 41.5 (50.0) & 42.2 (53.1) & 40.6 (50.1) & 3.9 / 12.2 \\
+\texttt{jina-v3.5} (S42 pools) & 86.6 & 45.4 / -- & -- / 62.5 & 41.7 (65.3) & -- & -- & -- \\
+\bottomrule
+\end{tabular*}
+\end{table}

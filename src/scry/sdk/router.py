@@ -33,6 +33,7 @@ VALID_SDK_MODES = ("fast", "order_invariant")
 VALID_SDK_QUANTIZATIONS = ("none", "int4", "auto")
 VALID_OPERATING_POINTS = ("id_tau_stop", "bayes_prior_pi025", "always_escalate")
 VALID_SELECTION_POLICIES = ("auto", "bayes_f1", "bayes_f2", "map", "dynamic")
+VALID_ROUTER_CALIBRATION_PROFILES = ("auto", "default", "mixed_1hop", "single_hop")
 
 
 def _compute_operating_decision(
@@ -67,16 +68,25 @@ class ScryRouter:
         mode: str = "fast",
         quant_meta: Optional[Dict[str, Any]] = None,
         source_dir: Optional[str | Path] = None,
+        calibration_profile: str = "auto",
     ) -> None:
         if mode not in VALID_SDK_MODES:
             raise ValueError(f"Unknown mode={mode!r}; expected one of {VALID_SDK_MODES}")
         if quantization not in ("none", "int4"):
             raise ValueError(f"quantization must be 'none' or 'int4', got {quantization!r}")
+        if calibration_profile not in VALID_ROUTER_CALIBRATION_PROFILES:
+            raise ValueError(
+                f"Unknown calibration_profile={calibration_profile!r}; "
+                f"expected one of {VALID_ROUTER_CALIBRATION_PROFILES}"
+            )
 
         self.model: ScryModel = model
         self.model.eval()
         self.quantization: str = str(quantization)
         self.mode: str = str(mode)
+        self.calibration_profile: str = str(
+            model.resolve_calibration_profile(calibration_profile)["profile"]
+        )
         self.quant_meta: Dict[str, Any] = dict(quant_meta or {})
         self.source_dir: Optional[str] = str(source_dir) if source_dir is not None else None
         self.model.bidir_ensemble = self.mode == "order_invariant"
@@ -114,22 +124,23 @@ class ScryRouter:
     def from_pretrained(
         cls,
         path_or_dir: str | Path,
-        quantization: str = "none",
+        quantization: str = "auto",
         mode: str = "fast",
         device: Optional[torch.device | str] = None,
         dtype: torch.dtype = torch.bfloat16,
-        local_files_only: bool = True,
+        local_files_only: Optional[bool] = None,
         group_size: Optional[int] = None,
         embed_group_size: Optional[int] = None,
         quant_preset: Optional[str] = None,
         cal_items: Optional[Sequence[Dict[str, Any]]] = None,
         tokenizer: Optional[Any] = None,
+        calibration_profile: str = "auto",
+        revision: Optional[str] = None,
     ) -> "ScryRouter":
-        """Load a `ScryRouter` from a BF16 checkpoint or an exported packed-INT4 SDK directory.
+        """Load a `ScryRouter` from a local checkpoint directory or a Hugging Face Hub repo ID.
 
-        Defaults to eager BF16 (`quantization="none"`, `mode="fast"` `bs=1`, `dtype=torch.bfloat16`).
-        When `quantization="int4"` on a BF16 checkpoint, selects `gptq_w4w8` (`g=32, embed_g=64`)
-        at 0.8B and `gptq_w4w8_compact` (`g=128, embed_g=128`) at 4B unless overridden.
+        Auto-detects BF16 vs. packed Mixed W4/W8 (`quantization="auto"`) and loads bundled
+        `calibration_profiles.json` (`mixed_1hop` with `u_1_4` decoding on Scry 2.1 checkpoints).
         """
         if quantization not in VALID_SDK_QUANTIZATIONS:
             raise ValueError(
@@ -139,6 +150,18 @@ class ScryRouter:
             raise ValueError(f"Unknown mode={mode!r}; expected one of {VALID_SDK_MODES}")
 
         cdir = Path(path_or_dir)
+        is_hub_repo = not cdir.exists() and "/" in str(path_or_dir) and not str(path_or_dir).startswith((".", "/", "~"))
+        eff_local_only = (not is_hub_repo) if local_files_only is None else bool(local_files_only)
+        if is_hub_repo:
+            from huggingface_hub import snapshot_download
+
+            cdir = Path(
+                snapshot_download(
+                    repo_id=str(path_or_dir),
+                    revision=revision,
+                    local_files_only=eff_local_only,
+                )
+            )
         if not (cdir / "scry_config.json").is_file() and (cdir / "final" / "scry_config.json").is_file():
             cdir = cdir / "final"
         is_packed_int4_dir = (cdir / "quant_config.json").is_file() and (
@@ -157,7 +180,7 @@ class ScryRouter:
                 )
             qmeta = json.loads((cdir / "quant_config.json").read_text(encoding="utf-8"))
             model = load_quantized_scry_checkpoint(
-                cdir, device=device, tokenizer=tokenizer, local_files_only=local_files_only
+                cdir, device=device, tokenizer=tokenizer, local_files_only=eff_local_only
             )
             return cls(
                 model=model,
@@ -165,11 +188,12 @@ class ScryRouter:
                 mode=mode,
                 quant_meta=qmeta,
                 source_dir=cdir,
+                calibration_profile=calibration_profile,
             )
 
         # Standard BF16 checkpoint directory (`backbone/model.safetensors`).
         model = ScryModel.from_checkpoint(
-            cdir, dtype=dtype, device=device, local_files_only=local_files_only
+            cdir, dtype=dtype, device=device, local_files_only=eff_local_only
         )
         qmeta = {}
         if eff_quant == "int4":
@@ -186,6 +210,7 @@ class ScryRouter:
             mode=mode,
             quant_meta=qmeta,
             source_dir=cdir,
+            calibration_profile=calibration_profile,
         )
 
     @property
@@ -204,17 +229,34 @@ class ScryRouter:
     def tau_sel(self) -> float:
         return float(self.model.heads.tau_sel.detach().cpu().item())
 
-    @property
-    def tau_stop(self) -> float:
+    def _resolve_tau_stop(self, calibration_profile: Optional[str] = None) -> float:
+        eff_profile = self.calibration_profile if calibration_profile is None else str(calibration_profile)
+        cal = self.model.resolve_calibration_profile(eff_profile)
+        if cal["tau_stop"] is not None:
+            return float(cal["tau_stop"])
         return float(self.model.heads.tau_stop.detach().cpu().item())
 
     @property
+    def tau_stop(self) -> float:
+        return self._resolve_tau_stop(self.calibration_profile)
+
+    @property
     def set_temperature(self) -> float:
+        cal = self.model.resolve_calibration_profile(self.calibration_profile)
+        if cal["set_temperature"] is not None:
+            return float(cal["set_temperature"])
         return float(getattr(self.model, "set_temperature", 1.0))
 
     @property
     def set_card_bias(self) -> List[float]:
+        cal = self.model.resolve_calibration_profile(self.calibration_profile)
+        if cal["set_card_bias"] is not None:
+            return list(cal["set_card_bias"])
         return list(getattr(self.model, "set_card_bias", [0.0, 0.0, 0.0, 0.0]))
+
+    @property
+    def set_decode_utility(self) -> str:
+        return str(self.model.resolve_calibration_profile(self.calibration_profile)["set_decode_utility"])
 
     @property
     def bayes_tau_stop_equiv(self) -> float:
@@ -242,6 +284,7 @@ class ScryRouter:
         operating_point: str,
         eff_mode: str,
         selection_policy: str = "auto",
+        eff_profile: Optional[str] = None,
     ) -> Dict[str, Any]:
         pol = str(selection_policy)
         if pol not in VALID_SELECTION_POLICIES:
@@ -277,7 +320,7 @@ class ScryRouter:
         p_suff = float(raw["p_sufficient"])
         stop_search, p_suff_op = _compute_operating_decision(
             p_suff=p_suff,
-            tau_stop_id=self.tau_stop,
+            tau_stop_id=self._resolve_tau_stop(eff_profile),
             operating_point=operating_point,
         )
 
@@ -314,6 +357,8 @@ class ScryRouter:
             "set_top_subsets",
             "set_temperature",
             "set_card_bias",
+            "set_decode_utility",
+            "calibration_profile",
             "count_pred",
             "count_logits",
             "count_selected",
@@ -344,11 +389,13 @@ class ScryRouter:
         decode_spans: bool = True,
         bridge_anchor_mode: Optional[str] = None,
         return_set_logits: bool = False,
+        calibration_profile: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Run a single zero-decode eager forward pass and emit route, sufficiency, bridge terms & spans."""
         eff_mode = self.mode if mode is None else str(mode)
         if eff_mode not in VALID_SDK_MODES:
             raise ValueError(f"Unknown mode={eff_mode!r}; expected one of {VALID_SDK_MODES}")
+        eff_profile = self.calibration_profile if calibration_profile is None else str(calibration_profile)
         use_bidir = eff_mode == "order_invariant"
 
         cand_texts = [extract_candidate_text(c) for c in candidates]
@@ -364,6 +411,7 @@ class ScryRouter:
             cand_bi_use_flex=cand_bi_use_flex,
             decode_spans=decode_spans,
             bridge_anchor_mode=bridge_anchor_mode,
+            calibration_profile=eff_profile,
         )
         return self._format_route_output(
             raw=raw,
@@ -371,6 +419,7 @@ class ScryRouter:
             operating_point=operating_point,
             eff_mode=eff_mode,
             selection_policy=selection_policy,
+            eff_profile=eff_profile,
         )
 
     def predict_pool(
@@ -388,6 +437,7 @@ class ScryRouter:
         decode_spans: bool = True,
         bridge_anchor_mode: Optional[str] = None,
         return_set_logits: bool = False,
+        calibration_profile: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Harness-compatible alias for `route(...)` plugging directly into `scry/eval/`."""
         del use_compiled  # Eager runtime is the canonical SDK path.
@@ -408,6 +458,7 @@ class ScryRouter:
             decode_spans=decode_spans,
             bridge_anchor_mode=bridge_anchor_mode,
             return_set_logits=return_set_logits,
+            calibration_profile=calibration_profile,
         )
 
     @torch.inference_mode()
@@ -427,11 +478,13 @@ class ScryRouter:
         mode: Optional[str] = None,
         selection_policy: str = "auto",
         return_set_logits: bool = False,
+        calibration_profile: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         """Batched pool routing honoring `mode`, `operating_point`, and `selection_policy` identically to `route()`."""
         eff_mode = self.mode if mode is None else str(mode)
         if eff_mode not in VALID_SDK_MODES:
             raise ValueError(f"Unknown mode={eff_mode!r}; expected one of {VALID_SDK_MODES}")
+        eff_profile = self.calibration_profile if calibration_profile is None else str(calibration_profile)
         use_bidir = eff_mode == "order_invariant"
 
         cand_texts_list = [[extract_candidate_text(c) for c in cands] for cands in candidates_list]
@@ -447,6 +500,7 @@ class ScryRouter:
             return_set_logits=return_set_logits,
             bridge_anchor_mode=bridge_anchor_mode,
             bidir_ensemble=use_bidir,
+            calibration_profile=eff_profile,
         )
         return [
             self._format_route_output(
@@ -455,9 +509,25 @@ class ScryRouter:
                 operating_point=operating_point,
                 eff_mode=eff_mode,
                 selection_policy=selection_policy,
+                eff_profile=eff_profile,
             )
             for raw, cand_texts in zip(raw_list, cand_texts_list)
         ]
+
+    def _export_calibration_files(self, out_dir: Path) -> None:
+        copied_profiles = False
+        if self.source_dir is not None:
+            for fname in ("id_calibration.json", "calibration_profiles.json"):
+                src = Path(self.source_dir) / fname
+                if src.is_file():
+                    shutil.copy2(src, out_dir / fname)
+                    if fname == "calibration_profiles.json":
+                        copied_profiles = True
+        if not copied_profiles and getattr(self.model, "calibration_profiles", None):
+            (out_dir / "calibration_profiles.json").write_text(
+                json.dumps(self.model.calibration_profiles, indent=2) + "\n",
+                encoding="utf-8",
+            )
 
     def export_int4(
         self,
@@ -485,10 +555,7 @@ class ScryRouter:
             quant_meta=self.quant_meta,
             extra_manifest=extra_manifest,
         )
-        if self.source_dir is not None:
-            src_cal = Path(self.source_dir) / "id_calibration.json"
-            if src_cal.is_file():
-                shutil.copy2(src_cal, out_dir / "id_calibration.json")
+        self._export_calibration_files(out_dir)
         return out_dir
 
     def export_bf16(
@@ -500,10 +567,7 @@ class ScryRouter:
         if self.quantization == "int4":
             raise ValueError("Cannot export BF16 from an already INT4-quantized ScryRouter.")
         out_dir = self.model.save_checkpoint(save_dir)
-        if self.source_dir is not None:
-            src_cal = Path(self.source_dir) / "id_calibration.json"
-            if src_cal.is_file():
-                shutil.copy2(src_cal, out_dir / "id_calibration.json")
+        self._export_calibration_files(out_dir)
         if extra_manifest is not None:
             bb_file = out_dir / "backbone" / "model.safetensors"
             w_mb = round(bb_file.stat().st_size / (1024.0 * 1024.0), 3) if bb_file.is_file() else None

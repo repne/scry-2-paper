@@ -1,0 +1,100 @@
+{
+  "schema_version": "scry_v21_calibration_profiles_v1",
+  "default": {
+    "source": "frozen_v2_musique_dev_tune",
+    "set_decode_utility": "bayes_f1",
+    "count_decode_utility": "bayes_f1",
+    "t_set": 2.566541,
+    "set_temperature": 2.566541,
+    "set_card_bias": [
+      -6.0,
+      0.0,
+      0.759963,
+      6.0
+    ],
+    "t_count": 2.13355,
+    "count_card_bias": [
+      -5.788955,
+      0.0,
+      0.83072,
+      4.459312
+    ],
+    "tau_sel": 0.0020000000949949026,
+    "tau_f1_2_4": 0.059177,
+    "tau_f1_1_4": 0.011237,
+    "tau_stop": 0.45408162474632263,
+    "min_dynamic_k": 2,
+    "max_dynamic_k": 4
+  },
+  "mixed_1hop": {
+    "source": "v21_cal_fit_val_80_20",
+    "set_decode_utility": "u_1_4",
+    "count_decode_utility": "u_1_4",
+    "t_set": 4.754761649581643,
+    "set_temperature": 4.754761649581643,
+    "b_card_bal": [
+      -4.644408767643603,
+      0.0,
+      4.384763655755429,
+      19.643848243637652
+    ],
+    "tau_prior": 0.5,
+    "set_card_bias": [
+      -2.117642566752022,
+      0.0,
+      3.198024791583621,
+      16.95483398393277
+    ],
+    "locked_reader_decode_mode": "head1b_f1",
+    "head1b_grad_inf": 5.351377119604255e-10,
+    "t_count": 1.5565002428700903,
+    "b_count_bal": [
+      -1.5972294254442518,
+      0.0,
+      1.386478055654722,
+      5.076034258043845
+    ],
+    "tau_prior_1c": 0.0,
+    "count_card_bias": [
+      -1.5972294254442518,
+      0.0,
+      1.386478055654722,
+      5.076034258043845
+    ],
+    "head1c_grad_inf": 2.64054506818571e-09,
+    "tau_f1_1_4": 0.085,
+    "suff_temperature": 2.1747772766251865,
+    "suff_bias": -0.3410516695084976,
+    "tau_stop": 0.7557871060903693,
+    "head2_grad_inf": 1.040519394119866e-09,
+    "head2_kish_n0_eff": 662.9393547227564,
+    "head2_clopper_pearson_90_lcb": 0.911082168537785,
+    "min_dynamic_k": 1,
+    "max_dynamic_k": 4
+  },
+  "single_hop": {
+    "source": "v21_cal_fit_val_single_hop_prior",
+    "set_decode_utility": "u_1_4",
+    "count_decode_utility": "u_1_4",
+    "t_set": 4.754761649581643,
+    "set_temperature": 4.754761649581643,
+    "set_card_bias": [
+      20.50004050264976,
+      0.0,
+      1.9559095702492755,
+      15.287104211855326
+    ],
+    "t_count": 1.5565002428700903,
+    "count_card_bias": [
+      6.633959492193683,
+      0.0,
+      0.5913778481986921,
+      3.64982751134211
+    ],
+    "suff_temperature": 2.1747772766251865,
+    "suff_bias": -0.3410516695084976,
+    "tau_stop": 0.7557871060903693,
+    "min_dynamic_k": 1,
+    "max_dynamic_k": 1
+  }
+}

@@ -11,6 +11,7 @@ import pytest
 
 from scry.config import resolve_model_id, sha256_file, to_portable_path
 from scry.data.v2_unseal import EXPECTED_BUNDLED_RECEIPT_SHA256
+from scry.data.v21_unseal import EXPECTED_V21_BUNDLED_RECEIPT_SHA256
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -55,7 +56,10 @@ def test_no_hardcoded_local_paths() -> None:
         "artifacts_repro",
     }
     text_exts = {".py", ".md", ".tex", ".bib", ".json", ".toml", ".yml", ".yaml", ".cff", ".txt", ".sh"}
-    immutable_receipt_rel = "artifacts/pre_unseal/v2_unseal_receipt.json"
+    immutable_receipts = {
+        "artifacts/pre_unseal/v2_unseal_receipt.json": EXPECTED_BUNDLED_RECEIPT_SHA256,
+        "artifacts/pre_unseal/v21_unseal_receipt.json": EXPECTED_V21_BUNDLED_RECEIPT_SHA256,
+    }
 
     scan_files = []
     for p in sorted(REPO_ROOT.rglob("*")):
@@ -67,20 +71,17 @@ def test_no_hardcoded_local_paths() -> None:
             scan_files.append(p)
 
     local_pat = re.compile(r"/(?:home|Users)/[A-Za-z0-9_.-]+/")
-    exempt_checked = False
+    exempt_checked: set[str] = set()
     for p in scan_files:
         rel = p.relative_to(REPO_ROOT).as_posix()
-        if rel == immutable_receipt_rel:
-            assert sha256_file(p) == EXPECTED_BUNDLED_RECEIPT_SHA256
-            exempt_checked = True
+        if rel in immutable_receipts:
+            assert sha256_file(p) == immutable_receipts[rel]
+            exempt_checked.add(rel)
             continue
-        if p.name == "v2_unseal_receipt.json" and p.parent.name == "pre_unseal":
-            if sha256_file(p) == EXPECTED_BUNDLED_RECEIPT_SHA256:
-                continue
         txt = p.read_text(encoding="utf-8")
         m = local_pat.search(txt)
         assert m is None, f"Hardcoded local path {m.group(0)!r} found in {rel}"
-    assert exempt_checked
+    assert exempt_checked == set(immutable_receipts.keys())
 
 
 def test_columnar_artifact_pack_unpack_roundtrip() -> None:

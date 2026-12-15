@@ -1,0 +1,73 @@
+{
+  "a0": -0.07202675431369242,
+  "a1": 0.2996403907203607,
+  "b0": 0.010485486854103838,
+  "tau_ext": 0.435,
+  "tau_stop_ext": 0.6227337176625898,
+  "grad_inf": 3.882000131388879e-08,
+  "final_loss": 0.31271421941569044,
+  "val_selection_metrics": {
+    "weighted_unified_em": 0.29665289256198346,
+    "weighted_unified_f1": 0.5078719008264463,
+    "em_1h": 0.49166666666666664,
+    "f1_1h": 0.4986111111111111,
+    "em_mh": 0.004132231404958678,
+    "f1_mh": 0.521763085399449
+  },
+  "val_suff_summary": {
+    "tau_stop": 0.6227337176625898,
+    "val_balanced_acc": 0.5,
+    "val_suff0_escalation_recall": 1.0,
+    "val_suff1_stop_rate": 0.0,
+    "constraint_satisfied": true,
+    "min_suff0_recall_target": 0.9
+  },
+  "arm": "qwen3_reranker_4b",
+  "git_head_sha": "b77af1817ea88c7743289018e9880d7ce3d1c762",
+  "v21_lock_hygiene": {
+    "musique_dev_tune_count": 1208,
+    "musique_dev_tune_sha256": "c7356c3a9ae09bc53b8e0c5f511086c1cf7931e725d21b557b8a71c83041ca68",
+    "musique_dev_eval_count": 1209,
+    "musique_dev_eval_sha256": "d8e1fd0b721d826f30ff7601ae36231db3ec9359fb8a2236e4969936149ca473",
+    "2wiki_varcard_dev_count": 1000,
+    "2wiki_varcard_dev_sha256": "4e0c2bba17e7a614c99d510dcf8de2692f0dbc3118e58f7401289d28938f278d",
+    "sealed_v2_2wiki_varcard_count": 3000,
+    "sealed_v2_2wiki_varcard_sha256": "ebc2ae33b48c27a92b01d8fcc3080fe126efb640a6e3fd7b4f01a02423bf1553",
+    "sealed_v2_2wiki_varcard_hits": 0,
+    "reserve_half2_count": 2643,
+    "reserve_half2_sha256": "764c8d83d2ed2544216c1b0bb67baeb85b191248f8703cf7f6e9902608236a44",
+    "reserve_half2_hits": 0,
+    "swe_verified_minus_lite_count": 407,
+    "swe_verified_minus_lite_sha256": "29fa3bfae55632472fed38e3cb8916c66deb049eef5e88dca9253167a3ddd18e",
+    "swe_verified_minus_lite_hits": 0,
+    "v21_sealed_eval_count": 4702,
+    "v21_sealed_eval_sha256": "facb403a23b48d534d896e1fc2ef9c1468489446161ef2f978e4ee026890c627",
+    "v21_sealed_eval_hits": 0,
+    "v21_sealed_breakdown": {
+      "nq_sealed_ids": 1000,
+      "msmarco_sealed_ids": 1000,
+      "fiqa_sealed_ids": 648,
+      "scidocs_sealed_ids": 1000,
+      "trec_dl20_sealed_ids": 54,
+      "hotpotqa_sealed_ids": 500,
+      "2wiki_sealed_ids": 500
+    },
+    "v21_sealed_sha256_by_dataset": {
+      "nq_sealed_ids": "5d53217f1b7062c954a3f1d1af1eb1e4695f857ff8e180eb7307e4d878ee7b8d",
+      "msmarco_sealed_ids": "7004ed9f2236d2a2dbfc8f11d8f781b28ec92756363f92df50754e2254bad380",
+      "fiqa_sealed_ids": "f1bbb2b67d2c6f6f27a8d9a7654d6301bc17267883ff0cc05bfc45d00bb48f6e",
+      "scidocs_sealed_ids": "fd5feafece7f64bb1a8a424d8ddecb45aef673a468146baab2c4405068b72c59",
+      "trec_dl20_sealed_ids": "6ed41834c321b210b59f77d879435e2f0db7c5c428856edee57cb21a91285779",
+      "hotpotqa_sealed_ids": "c1cb9e0a93943c41f59e108a48be928100e8f8e35549ecccc4590ff134798b99",
+      "2wiki_sealed_ids": "ca9f00e8b4c25b8b0abcbb5fc1cc6b187e26de6fa6e8888339bc1aa41581b7b6"
+    },
+    "v21_cal_fit_count": 1926,
+    "v21_cal_fit_sha256": "60f5c4a65b8744d16d89e7a508f726ca2e63ed1e260b557db3a6b3a71a974aff",
+    "v21_cal_val_count": 482,
+    "v21_cal_val_sha256": "3a814145f2a8a8db1448167a817e5f9ece41708ce793455aadaef39bbf4d8b7e",
+    "mixed_1h_4h_dev_count": 2000,
+    "mixed_1h_4h_dev_sha256": "1f65a122d6c288e767c7c3fa6269ab1aa103d73f240e9ebcdd01934e5d5b97b4",
+    "mixed_1h_4h_sealed_count": 2500,
+    "mixed_1h_4h_sealed_sha256": "2fa446c6eb09ecbf0880ac4e6f3f52dedb77623d88a074ce66df24f8cb8c1681"
+  }
+}
