@@ -9,8 +9,8 @@ authors:
 repository-code: "https://github.com/repne/scry-2-paper"
 url: "https://github.com/repne/scry-2-paper"
 license: Apache-2.0
-version: 0.2.1
-date-released: "2026-12-14"
+version: 1.2.0
+date-released: "2026-12-15"
 keywords:
   - llm
   - prefill-attention

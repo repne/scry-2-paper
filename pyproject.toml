@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "scry"
-version = "0.2.1"
+version = "1.2.0"
 description = "Scry 2: Zero-Decode Subset Routing for Single- and Multi-Hop Retrieval (Paper and Reproduction Package)"
 readme = "README.md"
 license = "Apache-2.0"

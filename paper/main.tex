@@ -153,6 +153,17 @@ At $\lambda^* = 1/4$, no pair can beat the top singleton under a singleton poste
 
 On mixed $1\text{--}4$-hop development pools, recalibrating frozen \scryfour{} from its multi-hop \texttt{default} profile to mixed Bayes-$F_1$ improves Unified Set-EM from \VtwoOneDevFrozenDefEmFour{} (mean single-hop selection size $\bar{k}_{1\text{h}}{=}\VtwoOneDevFrozenDefKOneHFour{}$) to \VtwoOneDevFrozenMixEmFour{} ($\bar{k}_{1\text{h}}{=}\VtwoOneDevFrozenMixKOneHFour{}$). Switching the utility matrix to $U_{1/4}$ raises frozen $4\text{B}$ further to \VtwoOneDevStepZeroEmFour{} ($\bar{k}_{1\text{h}}{=}\VtwoOneDevStepZeroKOneHFour{}$, \VtwoOneDevStepZeroVsOneC{} over \texttt{CountHead}) with zero weight updates, before continuation reaches \VtwoOneDevMixedEmFour{}. Storing both profiles side by side lets a single checkpoint serve either dedicated multi-hop (\texttt{default}) or unified (\texttt{mixed\_1hop}) routing.
 
+\paragraph{Recall-weighted \texorpdfstring{$U_{\lambda,\beta}$}{U\_lambda,beta} and Anchor-Pinned Round-Robin merging (\texttt{Anchor-RR}).}
+Motivated by post-unseal error analysis of $3\text{--}4$-hop open-corpus search ($T{=}3, K{=}20$; evaluated separately from our frozen holdouts in Section~\ref{sec:v12_post_unseal}), we note that symmetric $F_1$ penalizes retaining an uncertain second bridge anchor as heavily as dropping it, which can omit a needed Round-1 bridge anchor before Round-2 expansion. For predicted subset $S$ and reference subset $S'$, we generalize Equation~\eqref{eq:u_lambda} to the two-parameter recall-weighted Bayes utility family:
+\begin{equation}
+  U_{\lambda, \beta}(S, S') = \lambda\,\mathbb{I}[S = S'] + (1 - \lambda)\,F_\beta(S, S'), \qquad
+  F_\beta(S, S') = \frac{(1 + \beta^2)|S \cap S'|}{\beta^2 |S'| + |S|}.
+  \label{eq:u_lambda_beta}
+\end{equation}
+\scryvtwoone{}'s pre-registered sealed utility $U_{1/4}$ is the special case $(\lambda{=}0.25, \beta{=}1.00)$. Evaluating any $(\lambda, \beta)$ over \linkset{}'s $162$-subset posterior swaps only the precomputed $162 \times 162$ utility matrix, adding $0$ learned parameters and $0.00$\,ms latency. Setting $\beta{=}1.50$ ($U_{0.25, 1.50}$) weights recall $1.5^2 = 2.25\times$ over precision to retain partial bridge chains; meanwhile, the $\lambda{=}0.25$ Exact-Set indicator still lifts the singleton-to-pair hedging threshold from $p_1 / p_0 > 0.31$ (pure $F_{1.5}$) to $p_1 / p_0 > 0.74$, preserving clean singletons on confident $1$-hop queries.
+
+We pair $U_{0.25, 1.50}$ with \texttt{Anchor-RR} pool merging. Whereas Section~\ref{sec:scaling_and_frontier}'s baseline retains the top-$4$ marginal Head~1A passages at each expansion round (allowing lower-utility distractors to displace combinatorial chain members), \texttt{Anchor-RR} pins \linkset{}'s current-round subset $S_r^*$ (decoded under $U_{\lambda, \beta}$ at each intermediate round $r \in \{1, \dots, T{-}1\}$, so Round-2 bridges selected in $S_2^*$ carry into Round~3) at the front of the round-$(r{+}1)$ active pool. It then fills the remaining $K - |S_r^*|$ slots via deduplicated round-robin interleaving across per-anchor Head~3 frontier query streams, backfilling any unused slots from the prior pool. Pinning $S_r^*$ protects established bridge hops from eviction while round-robin interleaving prevents one branch from flooding the $K$-slot buffer.
+
 \subsection{Out-of-Fold Sufficiency Calibration under Sparse Qrels}
 \label{sec:head2_cal}
 
@@ -248,9 +259,12 @@ We evaluate open-corpus search on $397.1\text{K}$-passage 2Wiki-VarCard under a 
 
 A single unseal of \texttt{sealed\_v2\_2wiki\_varcard} ($N{=}3{,}000$) confirms all ten Phase-1 pre-registered hypotheses (Table~\ref{tab:app_hypotheses}). In closed $d{=}20$ pools, \scryfour{} reaches \SealedClosedFourKg{} known-$k$ recall ($97.9\%$ on both $|Y^+|{=}2$ and $|Y^+|{=}4$) and \SealedClosedFourBfOne{} Bayes-$F_1$ Exact-Set (\SealedClosedFourTauFOne{} under $\tau_{f1}$, $+19.5\pp$ over matched \texttt{Scry-4B}; \SealedClosedFourBfTwo{} Exact-Set under Bayes-$F_2$). Across all four closed-pool tests, it beats \texttt{Scry-4B}, \texttt{CountHead}, \texttt{QRRanker-4B}, and \texttt{jina-v3.5} by $+9.2\text{--}39.3\pp$. In two-round \texttt{BGE-M3} open-corpus search, \scryfour{} achieves \SealedOcFourTauFOne{} Exact-Set EM ($67.4\%$ at $T{=}3$) and \SealedOcFourBfTwoRec{} Bayes-$F_2$ chain recall, passing all six open-corpus tests by $+3.6\text{--}32.8\pp$.
 
-\section{Unified Single- and Multi-Hop Holdout (\scryvtwoone{})}
+\section{Unified Single- and Multi-Hop Evaluation (\scryvtwoone{})}
 \label{sec:v21_results}
 \suppressfloats[t]
+
+\subsection{Pre-Registered Confirmatory Holdout (Frozen \texorpdfstring{$U_{1/4}$}{U\_1/4})}
+\label{sec:v21_sealed}
 
 Table~\ref{tab:v21_unified_sealed} and Figure~\ref{fig:v21_sealed} report the one-shot evaluation of \scryvtwoone{} on \texttt{v21\_sealed\_eval} ($N{=}4{,}702$), with full H1--H8 confidence intervals and document-disjoint sensitivity checks in Table~\ref{tab:app_v21_hypotheses}. Prior to unsealing, continuation on \texttt{v21\_dev\_eval} raised \scryonefour{} $d{=}50$ nDCG@10 by $+2.6\text{--}5.7\pp$ across NQ (\VtwoOneDevNqFour{}), MS MARCO (\VtwoOneDevMarcoFour{}), zero-shot SciFact (\VtwoOneDevScifactFour{}), and TREC-DL19 (\VtwoOneDevDlNineteenFour{}). Over $600$ single-hop $d{=}20$ pools, reversing Stage-1 candidate order shifts \scryonefour{} by only \VtwoOneDevSlotBiasFourExact{} (\VtwoOneDevSlotBiasZeroEightExact{} at $0.8\text{B}$), down from \VtwoOneDevSlotBiasFrozenFour{} on frozen \scryfour{} and well below \texttt{jina-v3.5} (\VtwoOneDevSlotBiasJina{}) and \texttt{QRRanker-4B} (\VtwoOneDevSlotBiasQr{}). On the sealed holdout, \scryonefour{} passes $7$ of $8$ pre-registered hypotheses under the \emph{All-8-Must-Pass} rule, missing only H2 on MS MARCO-sealed (consistent with its $-2.45\pp$ dev gap to \texttt{jina-v3.5}).
 
@@ -277,6 +291,51 @@ On verified non-MARCO sufficiency ($N{=}1{,}660$, $d{=}20$, H7; Table~\ref{tab:v
 
 \paragraph{Multi-hop retention and VarCard prior recovery (H8: pass).}
 On sealed HotpotQA and zero-shot 2Wiki-VarCard ($500$ queries each, $d{=}20$), \scryonefour{} passes both multi-hop retention criteria against frozen \scryfour{} (\texttt{default}), reaching \VtwoOneSealedMhFtwoFour{} Bayes-$F_2$ chain recall ($+0.4\pp$, H8a), \VtwoOneSealedMhKgFour{} known-$k$ recall ($+0.9\pp$), and \VtwoOneSealedMhExFour{} $U_{1/4}$ Exact-Set EM (\VtwoOneSealedMhExGainVsVtwo{}, H8b; $+7.7\pp$ after excluding the $104$ document-overlap items). Neutral cardinality weights and $U_{1/4}$ eliminate \scryvtwo{}'s prior skew on 2Wiki-VarCard: Exact-Set EM rises from $78.2\%$ to \VtwoOneDevVarcardExFour{} on dev\footnote{Re-scoring frozen \texttt{Scry2-4B} under the batch-$16$ evaluation harness gives $78.2\%$ vs.\ $78.0\%$ under unpadded batch-$1$ evaluation in Table~\ref{tab:closed_matrix}.} and from $82.2\%$ to \VtwoOneSealedWikiExFour{} on sealed test (\VtwoOneSealedWikiKgFour{} known-$k$, $99.0\%$ Bayes-$F_2$ recall), while HotpotQA Exact-Set holds at \VtwoOneSealedHotpotExFour{}.
+
+\subsection{Post-Unseal Zero-Cost Multi-Round Inference Upgrade}
+\label{sec:v12_post_unseal}
+
+All pre-registered holdout results in Tables~\ref{tab:v21_unified_sealed}, \ref{tab:app_hypotheses}, and~\ref{tab:app_v21_hypotheses} remain frozen at locked $U_{1/4} = U_{0.25, 1.00}$ and were not re-run. Post-unseal, we evaluate $U_{0.25, 1.50}$ paired with \texttt{Anchor-RR} as a training-free multi-round inference preset ($0.00$\,ms per-pass overhead) on a topology-stratified $3\text{--}4$-hop subset of \texttt{musique\_dev\_tune} ($N{=}200$ for retrieval and $N{=}150$ for downstream QA, distinct from \texttt{musique\_dev\_eval} and \texttt{v21\_sealed\_eval}; note that \texttt{musique\_dev\_tune} also supplied MuSiQue items for Phase-2 calibration) using frozen Seed-42 \scryonezero{}, the lightweight default controller in our standalone router package.
+
+\begin{table}[tb]
+\centering
+\caption{\textbf{Post-unseal multi-round inference ablation on frozen Seed-42 \texttt{Scry2.1-0.8B} (\texttt{musique\_dev\_tune} $3\text{--}4\text{h}$, $102.0\text{K}$ \texttt{BGE-M3}, $T{=}3, K{=}20$).} \textbf{Panel A:} Open-corpus retrieval across $N{=}200$ chains ($131$ $3$-hop and $69$ $4$-hop across all five MuSiQue reasoning topologies); Ever-Seen Ceil denotes cumulative full-chain coverage across Rounds~$1\text{--}3$ prior to $K{=}20$ eviction. Rows separate intermediate anchor retention (marginal Head~1A top-$4$ vs.\ \texttt{Anchor-RR} $S_r^*$) from final Round-3 decoding ($U_{0.25, 1.00}$ vs.\ $U_{0.25, 1.50}$); evaluating the bottom row's pool under final $U_{0.25, 1.00}$ gives $7.5\%$ Exact-Set EM and $45.1\%$ Passage F1 ($\bar{k}{=}3.25$). \textbf{Panel B:} Exploratory downstream QA with frozen \texttt{Qwen3.5-4B} on $N{=}150$ items. Bold marks highest non-oracle accuracy/recall per column.}
+\label{tab:v12_post_unseal}
+\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccccc}
+\toprule
+\multicolumn{7}{l}{\textbf{Panel A: Open-Corpus \texttt{musique\_dev\_tune} $3\text{--}4\text{h}$ ($N{=}200$, $102.0\text{K}$ \texttt{BGE-M3}, $T{=}3$, $K{=}20$)}} \\
+\midrule
+Intermediate Anchor Policy (Final Decoder) & R3 Active & Ever-Seen & Chain & Exact-Set & Passage & Mean \\
+ & Ceil (\%) & Ceil (\%) & Rec.\ (\%) & EM (\%) & F1 (\%) & $\bar{k}$ \\
+\midrule
+Head~1A top-$4$ (final $U_{0.25, 1.00}$) & 16.0 & 25.5 & 9.0 & 3.5 & 44.6 & 3.32 \\
+Head~1A top-$4$ (final $U_{0.25, 1.50}$) & 16.0 & 25.5 & 9.0 & 2.5 & 44.2 & 3.46 \\
+\texttt{Anchor-RR} $S_r^*$ [$U_{0.25, 1.00}$] (final $U_{0.25, 1.00}$) & \textbf{17.0} & 25.5 & \textbf{9.5} & \textbf{7.5} & \textbf{44.8} & 3.24 \\
+\texttt{Anchor-RR} $S_r^*$ [$U_{0.25, 1.50}$] (final $U_{0.25, 1.50}$) & \textbf{17.0} & \textbf{26.0} & \textbf{9.5} & 7.0 & 44.7 & 3.40 \\
+\bottomrule
+\end{tabular*}
+
+\vspace{5pt}
+\setlength{\tabcolsep}{2.4pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccc}
+\toprule
+\multicolumn{5}{l}{\textbf{Panel B: Downstream Frozen \texttt{Qwen3.5-4B} Reader (\texttt{musique\_dev\_tune} $3\text{--}4\text{h}$, $N{=}150$, $T{=}3$, $K{=}20$)}} \\
+\midrule
+Open-Corpus Routing Arm (Final Decoder) & Reader EM (\%) & Token F1 (\%) & Prompt Toks & $\Delta$ vs.\ Top-$4$ \\
+\midrule
+No context ($k{=}0$) & 3.3 & 8.9 & 139 & -- \\
+\texttt{Scry2.1-0.8B} top-$4$ (final $U_{0.25, 1.00}$) & 20.0 & 27.2 & 628 & -- \\
+\texttt{Scry2.1-0.8B} \texttt{Anchor-RR} (all-round $U_{0.25, 1.50}$) & \textbf{23.3} & \textbf{28.9} & 631 & $+3.3\pp$ EM / $+1.7\pp$ F1 \\
+Oracle gold passages & 46.0 & 58.5 & 616 & -- \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+Table~\ref{tab:v12_post_unseal} (Panel~A) shows that replacing marginal Head~1A top-$4$ retention with \texttt{Anchor-RR} drives nearly all of the multi-round retrieval gain on $3\text{--}4$-hop MuSiQue. Relative to all-round $U_{0.25, 1.00}$ with top-$4$ retention, \texttt{Anchor-RR} raises Round-3 active ceiling from $16.0\%$ to $17.0\%$, chain recall from $9.0\%$ to $9.5\%$, and Exact-Set EM from $3.5\%$ to $7.5\%$ ($+4.0\pp$ under matched final $U_{0.25, 1.00}$; $+4.5\pp$, $2.5\% \to 7.0\%$, under matched final $U_{0.25, 1.50}$). Switching intermediate and final decoding to $U_{0.25, 1.50}$ trades $0.5\pp$ of Exact-Set EM ($7.5\% \to 7.0\%$, still $+3.5\pp$ over the all-round $U_{0.25, 1.00}$ baseline) for slightly larger, recall-oriented subsets ($\bar{k}{=}3.40$ vs.\ $3.24$) and a $1$-item ($+0.5\pp$) ever-seen ceiling shift ($25.5\% \to 26.0\%$). Expanding the active buffer cap to $K{=}35$ or $K{=}50$ under $U_{0.25, 1.50}$ + \texttt{Anchor-RR} raises Round-3 active ceiling further to $20.0\%$ and $21.5\%$ ($10.5\%$ and $11.0\%$ chain recall).
+
+Analogous to Bayes-$F_2$ aiding reader QA in Section~\ref{sec:transfer}, recall-weighted final $U_{0.25, 1.50}$ subsets paired with \texttt{Anchor-RR} improve downstream QA ahead of frozen \texttt{Qwen3.5-4B} ($N{=}150$, Panel~B): Reader EM rises from $20.0\%$ to $23.3\%$ ($+3.3\pp$, $5$ items) and Answer Token F1 rises from $27.2\%$ to $28.9\%$ ($+1.7\pp$) at matched prompt length ($631$ vs.\ $628$ tokens), bounded by $3.3\%$ no-context and $46.0\%$ oracle-gold EM. Single-pass ($T{=}1$) routing continues to decode under $U_{0.25, 1.00}$, leaving single-hop ranking and subset selection unchanged.
 
 \section{Reader Transfer and Systems Efficiency}
 \label{sec:systems}
@@ -340,7 +399,7 @@ Multi-anchor search divides the $16$ Turn-2 expansion slots evenly across two fr
 
 By design, we kept 2Wiki, SciFact, FiQA, and SCIDOCS entirely out-of-domain and excluded sparse MS MARCO $\text{suff}{=}0$ pools from sufficiency BCE and calibration. We also retained all $75\%$ Gated DeltaNet layers as causal kernels and trained all weights at constant $d{=}20$, refitting only marginal thresholds at $d{=}50$.
 
-Several controlled ablations remain open for future work. Training across mixed pool depths ($d{=}50\text{--}100$) rather than fixed $d{=}20$ may narrow the $-12.5\pp$ zero-shot drop from $d{=}20$ to $d{=}50$ on MuSiQue, and parameter-matched backbones are needed to separate KV-head scaling from hidden width and depth. In open-corpus search, causal \texttt{Scry-4B} achieves a $3.9\text{--}4.3\pp$ higher Turn-2 \texttt{BGE-M3} pool ceiling on VarCard than \scryfour{} despite trailing by $3.6\text{--}5.9\pp$ on final Exact-Set EM; characterizing how candidate bidirectionality reshapes extracted expansion terms, and retaining relevant passages across rounds without $K{=}20$ buffer eviction, remain open.
+Several controlled ablations remain open for future work. Training across mixed pool depths ($d{=}50\text{--}100$) rather than fixed $d{=}20$ may narrow the $-12.5\pp$ zero-shot drop from $d{=}20$ to $d{=}50$ on MuSiQue, and parameter-matched backbones are needed to separate KV-head scaling from hidden width and depth. In open-corpus search, causal \texttt{Scry-4B} achieves a $3.9\text{--}4.3\pp$ higher Turn-2 \texttt{BGE-M3} pool ceiling on VarCard than \scryfour{} despite trailing by $3.6\text{--}5.9\pp$ on final Exact-Set EM; characterizing how candidate bidirectionality reshapes extracted expansion terms, and retaining non-anchor relevant passages across rounds beyond \texttt{Anchor-RR}'s anchor pinning, remain open.
 
 \section{Related Work and Conclusion}
 \label{sec:related_conclusion}
@@ -348,6 +407,9 @@ Several controlled ablations remain open for future work. Training across mixed 
 Our companion paper \citepalias{fiumano2026scry} reviews prefill attention probing, hybrid recurrent-attention models, and iterative multi-hop RAG; here we situate the mechanisms introduced in \scryvtwo{} and \scryvtwoone{}. Bidirectional unmasking strengthens causal LLM representations (\emph{LLM2Vec}, \citealp{behnamghader2024llm2vec}); restricting unmasking to the contiguous candidate span inside the $25\%$ Full-Attention layers preserves linear-time Gated DeltaNet kernels and single-pass sentinel readout. Decoding-free attention rerankers align query-to-document heads \citep{wu2025retrievalhead,zhang2025qrhead} under causal masking (\emph{QRRanker}, \citealp{li2026qrranker}) or block-diagonal candidate isolation (\emph{BlockRank}, \citealp{gupta2025blockrank}), incurring order bias or blocking multi-hop chaining. Generative set selectors (\emph{SetR}, \citealp{lee2025setr}), RL CoT rankers (\emph{ReasonRank}, \citealp{liu2026reasonrank}), and multi-step cross-encoders (\emph{Beam Retrieval}, \citealp{zhang2024beamretrieval}) trade away single-pass latency, whereas \linkset{} scores $162$ top-$8$ subsets in $\sim 2$\,ms under plug-in $U_{1/4}$ Bayes decoding \citep{zaheer2017deepsets,lee2019settransformer,ye2012optimizing}.
 
 A single prefill pass with candidate-bidirectional masking inside the $25\%$ FA layers and $U_{1/4}$ top-$8$ subset decoding handles both single-hop ranking and multi-hop chain assembly. Across two one-shot sealed holdouts ($N{=}3{,}000$ multi-hop, $10/10$ passed; $N{=}4{,}702$ unified, $7/8$ passed), \scryvtwo{} and \scryvtwoone{} remove passage-order bias and lead both NQ 1-hop ranking and mixed $1\text{--}4$-hop Set-EM. Ahead of a frozen $35\text{B}$ MoE reader, they speed up answering up to \SpeedupZeroEightDhundred{} while closing $71\text{--}83\%$ of oracle headroom, scale $4\times$ faster than listwise rerankers with global full-attention layers at $30\text{K}+$ tokens, and compress to \VtwoOneQuantFourVram{}\,GiB in mixed W4/W8.
+
+\paragraph{Code availability and revision note (v1.2.0).}
+The self-contained reproduction repository, cryptographic pre-unseal manifests, and per-item artifacts are released at \url{https://github.com/repne/scry-2-paper}. All pre-registered blind unseal tables (\texttt{sealed\_v2\_2wiki\_varcard} and \texttt{v21\_sealed\_eval}) remain frozen at their locked \texttt{v1.1.0} single-shot $U_{1/4}$ values. Revision \texttt{v1.2.0} adds the generalized $U_{\lambda, \beta}$ decision-theory extension, \texttt{Anchor-RR} multi-round pool merging, and the post-unseal zero-training dev analysis (Section~\ref{sec:v12_post_unseal}); the updated $U_{0.25, 1.50}$ + \texttt{Anchor-RR} default multi-round inference preset is shipped in the standalone router package at \url{https://github.com/repne/scry-router}.
 
 \setlength{\bibsep}{0.9pt}
 {\footnotesize\linespread{0.92}\selectfont

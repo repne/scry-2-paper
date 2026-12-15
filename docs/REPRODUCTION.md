@@ -313,7 +313,7 @@ cd paper
 make tables          # Regenerate paper/tables/*.tex from bundled artifacts/
 make figures         # Regenerate paper/figures/*.{pdf,png} from bundled artifacts/
 make pdf             # Compile paper/main.pdf (requires latexmk, pdflatex+bibtex, or tectonic)
-make release-assets VERSION=v0.2.1
+make release-assets VERSION=v1.2.0
 
 # Or regenerate tables, figures, and PDF from a freshly packed reproduction bundle:
 make pdf ARTIFACTS_DIR=../artifacts_repro

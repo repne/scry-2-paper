@@ -3,7 +3,7 @@
 PYTHON ?= $(shell if [ -x ../.venv/bin/python ]; then echo ../.venv/bin/python; else echo python3; fi)
 LATEXMK ?= latexmk
 TECTONIC ?= tectonic
-VERSION ?= v0.2.1-dev
+VERSION ?= v1.2.0-dev
 SOURCE_DATE_EPOCH ?= $(shell git log -1 --format=%ct 2>/dev/null || date +%s)
 REPO_ROOT := $(abspath ..)
 RELEASE_DIR := $(REPO_ROOT)/release

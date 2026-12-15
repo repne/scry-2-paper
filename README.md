@@ -2,7 +2,7 @@
 
 **Zero-Decode Subset Routing for Single- and Multi-Hop Retrieval**
 
-[Paper (PDF, Latest Release)](../../releases/latest) · [Paper (LaTeX)](paper/main.tex) · [Reproduction Guide](docs/REPRODUCTION.md) · [Scry Paper](https://github.com/repne/scry-paper)
+[Paper (PDF, Latest Release)](../../releases/latest) · [Paper (LaTeX)](paper/main.tex) · [Reproduction Guide](docs/REPRODUCTION.md) · [Scry Router SDK](https://github.com/repne/scry-router) · [Scry Paper](https://github.com/repne/scry-paper)
 
 ![Scry 2.1 sealed unified 1-4-hop routing, 30K-token linear scaling, and mixed 1-4-hop frozen reader Exact Match](paper/figures/readme_hero_v2.png)
 
@@ -121,7 +121,24 @@ Bold indicates column best among non-oracle routers. End-to-end speedups sum per
   <img src="paper/figures/readme_cliff_and_quadrant.png" width="84%" alt="Pool-depth recall scaling from 20 to 50 passages and Qwen4-35B-A3B end-to-end latency versus exact match">
 </p>
 
-### 4. Empirical Negative Results and Boundaries
+### 4. Post-Unseal Zero-Cost Multi-Round Inference Upgrade (`v1.2.0` Dev Analysis)
+
+All pre-registered blind unseal tables above (`sealed_v2_2wiki_varcard`, N=3,000; `v21_sealed_eval`, N=4,702) remain frozen at their locked one-shot $U_{1/4} = U_{0.25, 1.00}$ unseal values and were not re-run. In `v1.2.0`, we generalize $U_{1/4}$ to the recall-weighted Bayes utility family $U_{\lambda,\beta}(S, S') = \lambda\,\mathbb{I}[S{=}S'] + (1-\lambda)\,F_\beta(S, S')$ (`0` parameters, `0.00 ms` latency delta) and pair $U_{0.25, 1.50}$ with Anchor-Pinned Round-Robin multi-round pool merging (`Anchor-RR`), now shipped as the default multi-round preset in [`scry-router`](https://github.com/repne/scry-router).
+
+Measured strictly on topology-stratified `musique_dev_tune` 3-4-hop subsets over the `102.0K`-passage `BGE-M3` corpus (`T=3, K=20`, distinct from full `musique_dev_eval` and `v21_sealed_eval`; note `musique_dev_tune` also supplied MuSiQue items for Phase-2 calibration) with frozen Seed-42 `Scry2.1-0.8B` (`0` weight updates, `0.00 ms` latency overhead; single-pass `T=1` routing remains on $U_{0.25, 1.00}$):
+
+| Frozen `Scry2.1-0.8B` Policy (`musique_dev_tune` 3-4h, `T=3, K=20`) | R3 Active Ceil (`N=200`) | 3-4h Exact-Set EM (`N=200`) | Passage F1 (`N=200`) | Frozen `Qwen3.5-4B` Reader EM (`N=150`) | Reader Token F1 (`N=150`) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| *No context (`k=0`)* | -- | -- | -- | *3.3%* | *8.9%* |
+| Head 1A top-4 (final $U_{0.25, 1.00}$, `v1.1.0`) | 16.0% | 3.5% | 44.6% | 20.0% | 27.2% |
+| Head 1A top-4 (final $U_{0.25, 1.50}$) | 16.0% | 2.5% | 44.2% | -- | -- |
+| `Anchor-RR` $S_r^*$ [$U_{0.25, 1.00}$] (final $U_{0.25, 1.00}$) | **17.0%** | **7.5%** | **44.8%** | -- | -- |
+| `Anchor-RR` $S_r^*$ [$U_{0.25, 1.50}$] (final $U_{0.25, 1.50}$, `v1.2.0`) | **17.0%** | 7.0% (+3.5 pp / +4.5 pp*) | 44.7% | **23.3%** (**+3.3 pp**) | **28.9%** (**+1.7 pp**) |
+| *Oracle gold passages* | -- | -- | -- | *46.0%* | *58.5%* |
+
+*\*Exact-Set EM improves `+3.5 pp` vs. true all-round $U_{0.25, 1.00}$ (`3.5% -> 7.0%`), `+4.5 pp` at matched final $U_{0.25, 1.50}$ (`2.5% -> 7.0%`), and `+4.0 pp` at matched final $U_{0.25, 1.00}$ (`3.5% -> 7.5%`).*
+
+### 5. Empirical Negative Results and Boundaries
 
 - **Zero-training readout adapters (`M0..M9`) dropped:** Ten read-only readout adapters over frozen `Scry2-4B` gained at most +0.35 pp (`NQ-dev`) and +0.53 pp (`MS MARCO-dev`) while adding +8.9 to +38.3 ms overhead across $d{=}20\text{--}100$ (measured at 400 W on the same GPU) and perturbing `Head 2` logits.
 - **Sealed `MS MARCO` non-inferiority miss (`H2`):** `Scry2.1-4B` lifts frozen `Scry2-4B` by +4.1 pp (33.8% -> 37.8%) and clears non-inferiority against `Qwen3-Reranker-4B` (-1.0 pp), but trails `jina-reranker-v3.5` by -2.5 pp (CI [-3.76, -1.17]), failing `H2`'s -3.0 pp margin.
@@ -150,6 +167,12 @@ CUDA_VISIBLE_DEVICES="" .venv/bin/pytest -v
 | [`paper/`](paper/) | LaTeX manuscript (`main.tex`), `references.bib`, `Makefile`, and programmatic table/figure generators |
 | [`tests/`](tests/) | Unit tests covering 3-zone masks, `LinkSetHead` equivariance, $U_{1/4}$ anti-hedging, Clopper-Pearson bounds, 4-holdout locks, manifest tamper rejection, `ScryRouter` profiles, W4/W8 roundtrip, and CLI/path hygiene |
 | [`docs/REPRODUCTION.md`](docs/REPRODUCTION.md) | End-to-end GPU reproduction for Scry 2 and Scry 2.1, sealed holdout unseal protocols, and PDF builds |
+
+## Revision History
+
+- **`v1.2.0`:** Added the generalized recall-weighted Bayes utility family $U_{\lambda, \beta}$, Anchor-Pinned Round-Robin multi-round merging (`Anchor-RR`), and the post-unseal zero-training `musique_dev_tune` open-corpus analysis (`+3.5 pp` end-to-end / `+4.5 pp` matched-decoder 3-4h Exact-Set EM and `+3.3 pp` frozen `Qwen3.5-4B` Reader EM on frozen `Scry2.1-0.8B` at `0.00 ms` overhead). All pre-registered sealed holdout tables remain frozen at their locked `v1.1.0` one-shot $U_{1/4}$ values. Default multi-round inference preset shipped in [`scry-router`](https://github.com/repne/scry-router).
+- **`v1.1.0`:** Added Scry 2.1 unified single- and multi-hop routing ($U_{1/4}$, out-of-fold Kish Clopper-Pearson sufficiency calibration, progressive continuation, `v21_sealed_eval` one-shot holdout, 30K+ token scaling, and 2.48 GiB Mixed W4/W8 parity).
+- **`v1.0.0`:** Initial Scry 2 multi-hop architecture (`cand_bi_fullattn`, `LinkSetHead`, 4B scaling, multi-anchor open-corpus search, `sealed_v2_2wiki_varcard` holdout, and frozen reader transfer).
 
 ## Citation and License
 
